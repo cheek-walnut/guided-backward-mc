@@ -68,9 +68,13 @@ def sun_transmittance(shells, ext, pos, sun, mask):
     idx = np.nonzero(mask)
     if len(idx[0]):
         p = pos[idx]
-        for a in range(0, len(p), 200000):
-            ray = shells.trace(p[a:a + 200000], np.broadcast_to(sun, p[a:a + 200000].shape))
-            out[tuple(i[a:a + 200000] for i in idx)] = np.where(ray.ground, 0.0, np.exp(-ray.column(ext)))
+        # Optional Shells.trace_chunk bounds the points traced at once. Chunk size can change the last bits of the
+        # transmittance; the E3 runner sets 1024 to reproduce its archived cells.
+        chunk = getattr(shells, 'trace_chunk', 200000)
+        for a in range(0, len(p), chunk):
+            points = p[a:a + chunk]
+            ray = shells.trace(points, np.broadcast_to(sun, points.shape))
+            out[tuple(i[a:a + chunk] for i in idx)] = np.where(ray.ground, 0.0, np.exp(-ray.column(ext)))
     return out
 
 

@@ -2,6 +2,7 @@
 
 This code traces light paths backward from an observer through homogeneous spherical shells.
 It estimates sky intensity per unit incident solar irradiance, $I/E_0$, in sr⁻¹.
+It can also report the linear and circular polarisation components $Q/E_0$, $U/E_0$ and $V/E_0$.
 An approximate radiance field guides the sampling of rare paths in deep twilight.
 The solver reads the same layer optics used in the sosfuse2 comparisons.
 It computes an independent transport solution without importing sosfuse2. [Transport equations](METHOD.md)
@@ -27,10 +28,13 @@ The inverse-variance weighted mean differences range from −0.22% to −0.02% a
 Engine comparison in [sosfuse2 v1.10.5 docs/VALIDATION.md Figure 1](https://github.com/cheek-walnut/sosfuse2/blob/v1.10.5/docs/VALIDATION.md#L12-L19).
 
 **Validation.** The IPRT E1 benchmark checks pure Rayleigh intensity against SMART-G.
+In IPRT E3, unguided ground-level $I,Q,U,V$ for desert dust with molecular absorption at 450 nm passed the comparison with published SMART-G values at solar zenith angles of 93° and 96° using the opposite sign for MC $V$.
+Daytime checks at 60° and 80° passed for E3 and the Rayleigh-only E1 control. [E3 results and reproduction](REPRODUCE.md#iprt-phase-iii-e3)
+The E3 comparison leaves guiding with the aerosol matrix and four-component transport, refraction, wavelengths other than 450 nm, the 120 km sensor and the remaining E3 solar zenith angles untested. [Evidence and limits](LIMITATIONS.md)
+
 MYSTIC provides an external intensity comparison for the Figure 1 view through a solar zenith angle of 105°.
 At 108°, the unguided check on orders three and higher covers one wavelength and one view.
 There is no independent all-order reference for that case.
-The comparisons do not validate emergent Stokes $Q$ or $U$, or transport with refraction. [Evidence and limits](LIMITATIONS.md)
 
 **Try it offline.** Run these commands from the source root with Python and NumPy installed.
 The first pools archived scores in under one CPU-second.

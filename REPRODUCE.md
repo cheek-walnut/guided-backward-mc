@@ -225,6 +225,123 @@ For the unguided check on `clear_86`, run `state_case.py` at 93° with `--view 1
 Add `--engine-pixels "$WORK/out/engine_pixels.A0.json"` to the audit for fresh results at this angle.
 It supplies the absolute default-grid denominator for the published ratios. [Sunward views and ratios](https://github.com/cheek-walnut/sosfuse2/blob/v1.10.5/docs/validation/backward_mc_93_luminance.csv) · [Refined-grid cases](https://github.com/cheek-walnut/sosfuse2/blob/v1.10.5/docs/validation/backward_mc_states_grid.csv) · [Audit options](bin/audit.py)
 
+## IPRT Phase III E3
+
+E3 adds desert dust and molecular absorption to the 450 nm Rayleigh atmosphere over black ground.
+The comparison uses unguided ground-level Stokes scores.
+E1 supplies a Rayleigh-only daytime control.
+
+**Prepare the inputs.** Download `desert.cdf`, `tau_absorption_450nm_usstd.dat` and `iprt_phase3_e3.nc`, together with the E1 Rayleigh profile `tau_rayleigh_450nm_usstd.dat` and control reference `iprt_phase3_e1.nc`.
+Use Python with NumPy and netCDF4, and set `IPRT` to the directory containing the five downloaded files. [Download links and file identities](DATA_RIGHTS.md)
+
+```sh
+python bin/e3_inputs.py --iprt "$IPRT" --out work/e3-inputs
+```
+
+The extractor checks the file digests against `runs/inputs/e3.sha256` and writes `desert_450nm.dat`, the two optical-depth profiles and `smartg_ground.npz` locally.
+
+**Repeat the comparison from the archived cells.** These commands read the MC means and standard errors from `runs/e3_cells.csv` and the ground-level reference from the prepared inputs.
+
+```sh
+judge_cells() {
+    python bin/judge_e3.py --cells runs/e3_cells.csv --ref work/e3-inputs/smartg_ground.npz "$@"
+}
+for sza in 93 96 60; do judge_cells --case e3 --sza "$sza" --stream 0; done
+for sza in 60 80; do judge_cells --case e1 --sza "$sza" --stream 0; done
+judge_cells --case e3 --sza 80 --stream 0
+judge_cells --case e3 --sza 80 --stream 0 1
+```
+
+| Case | Solar zenith angle | Stream | Judged cells | Verdict | I | Q | U | V |
+|---|---:|---|---:|---|---|---|---|---|
+| E3 | 93° | 0 | 342 | **PASS** | PASS | PASS | PASS | PASS |
+| E3 | 96° | 0 | 342 | **PASS** | PASS | PASS | PASS | PASS |
+| E3 | 60° | 0 | 54 | PASS | PASS | PASS | PASS | PASS |
+| E3 | 80° | 0 | 54 | INCONCLUSIVE | PASS | Precision limit exceeded | PASS | PASS |
+| E3 | 80° | 0 + 1 | 54 | PASS | PASS | PASS | PASS | PASS |
+| E1 | 60° | 0 | 54 | PASS | PASS | PASS | PASS | Exactly zero |
+| E1 | 80° | 0 | 54 | PASS | PASS | PASS | PASS | Exactly zero |
+
+**Judging a cell grid.** For each component $X$, use the residual $z=(s\pi X_{\rm MC}-X_{\rm ref})/\sqrt{(\pi\,\mathrm{SE}_{\rm MC})^2+\mathrm{SE}_{\rm ref}^2}$, where the MC score is per unit solar irradiance and $s=-1$ for $V$, $+1$ otherwise.
+Give each of the $n$ judged directions equal weight, including repeated zenith views at different azimuths.
+Report horizontal views (viewing zenith angle 90°) separately.
+The signed bias statistic is the mean of $z$ times $\sqrt{n}$, with an absolute limit of 3.08.
+The allowed mean $z^2$ (χ² per cell) is 0.764–1.236 for the twilight grid and 0.41–1.59 for the daytime grid.
+The corresponding 95th-percentile limits on $|z|$ are 2.27 and 2.74.
+The precision check bounds the 95th percentile of $\pi\,\mathrm{SE}_{\rm MC}/I_{\rm ref}$ for each component.
+E1 requires its MC $V$ mean and standard error to be exactly zero in every judged cell.
+A precision shortfall gives INCONCLUSIVE and permits another stream on the same cells.
+Once precision is sufficient, a failed agreement check gives FAIL.
+At E3 80° the Q precision was 0.0535% against a 0.05% limit.
+Pooling streams by path count brought it to 0.0378% and all four components passed.
+The case-specific limits are in `runs/e3_settings.json`.
+
+<details>
+<summary>Component statistics for the judged cells</summary>
+
+The rows use stream 0 unless marked otherwise.
+Relative differences and MC precision are percentages of the reference intensity.
+The number in parentheses is the precision limit for that component.
+
+| Case and SZA (°) | Component | Bias | χ²/cell | Median &#124;z&#124; | p95 &#124;z&#124; | Absolute difference / reference I (median · p95 · max) | Precision p95 (limit) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| E3 93 | I | +0.67 | 1.09 | 0.70 | 1.98 | 0.110 · 0.329 · 0.518 % | 0.164 % (0.30) |
+| | Q | +0.59 | 1.03 | 0.74 | 1.95 | 0.055 · 0.175 · 0.287 % | 0.083 % (0.15) |
+| | U | −0.57 | 0.88 | 0.61 | 1.83 | 0.033 · 0.118 · 0.248 % | 0.060 % (0.15) |
+| | V | −0.04 | 1.02 | 0.62 | 1.99 | 0.0020 · 0.0087 · 0.0204 % | 0.0049 % (0.01) |
+| E3 96 | I | +2.30 | 1.14 | 0.73 | 2.02 | 0.52 · 1.50 · 2.42 % | 0.427 % (0.60) |
+| | Q | +0.94 | 0.99 | 0.72 | 1.96 | 0.22 · 0.79 · 1.25 % | 0.224 % (0.35) |
+| | U | −0.07 | 1.07 | 0.65 | 2.05 | 0.17 · 0.66 · 1.16 % | 0.170 % (0.30) |
+| | V | +0.19 | 0.98 | 0.73 | 1.85 | 0.010 · 0.039 · 0.098 % | 0.012 % (0.02) |
+| E3 60 | I | −1.48 | 1.28 | 0.89 | 2.10 | 0.068 · 0.202 · 0.285 % | 0.147 % (0.25) |
+| | Q | −0.35 | 0.86 | 0.61 | 1.69 | 0.010 · 0.038 · 0.068 % | 0.029 % (0.05) |
+| | U | −0.27 | 1.06 | 0.60 | 2.14 | 0.008 · 0.057 · 0.070 % | 0.037 % (0.05) |
+| | V | −0.66 | 0.87 | 0.62 | 1.89 | 0.0003 · 0.0018 · 0.0024 % | 0.0012 % (0.002) |
+| E3 80 | I | +0.57 | 1.05 | 0.66 | 2.00 | 0.074 · 0.210 · 0.244 % | 0.169 % (0.25) |
+| | Q | −1.43 | 0.85 | 0.67 | 1.67 | 0.015 · 0.055 · 0.073 % | **0.0535 % (0.05)** |
+| | U | −1.33 | 1.00 | 0.71 | 1.78 | 0.016 · 0.038 · 0.044 % | 0.030 % (0.05) |
+| | V | +1.82 | 0.99 | 0.64 | 2.07 | 0.0005 · 0.0023 · 0.0061 % | 0.0019 % (0.002) |
+| E1 60 | I | −0.65 | 0.95 | 0.60 | 1.80 | 0.014 · 0.048 · 0.056 % | 0.022 % (0.25) |
+| | Q | +0.98 | 1.04 | 0.72 | 1.81 | 0.010 · 0.027 · 0.037 % | 0.014 % (0.05) |
+| | U | −0.67 | 0.99 | 0.62 | 1.74 | 0.009 · 0.020 · 0.034 % | 0.013 % (0.05) |
+| E1 80 | I | +0.26 | 0.94 | 0.68 | 1.92 | 0.019 · 0.047 · 0.067 % | 0.026 % (0.25) |
+| | Q | +0.25 | 0.75 | 0.58 | 1.63 | 0.009 · 0.028 · 0.064 % | 0.020 % (0.05) |
+| | U | +0.53 | 0.60 | 0.47 | 1.45 | 0.005 · 0.017 · 0.018 % | 0.013 % (0.05) |
+| E3 80, streams 0 + 1 | I | +1.06 | 1.19 | 0.74 | 2.03 | 0.053 · 0.181 · 0.317 % | 0.120 % (0.25) |
+|  | Q | −1.11 | 1.20 | 0.73 | 1.86 | 0.012 · 0.058 · 0.081 % | **0.0378 % (0.05)** |
+|  | U | −0.84 | 0.97 | 0.66 | 1.91 | 0.011 · 0.030 · 0.039 % | 0.021 % (0.05) |
+|  | V | +2.34 | 1.05 | 0.79 | 1.89 | 0.0006 · 0.0018 · 0.0050 % | 0.0013 % (0.002) |
+
+</details>
+
+At E3 96°, additional paths refine the cell means.
+The same SMART-G reference supplies most of the comparison variance, so the extra sampling adds little precision to the comparison. [Reference uncertainty](LIMITATIONS.md#external-comparisons-and-sampling-uncertainty)
+Streams 1 and 2 add 4,000,000 paths per cell each and are not part of the registered verdict.
+With `judge_cells --case e3 --sza 96 --stream 0 1 2` all four components pass; the intensity bias statistic is +1.80 and over the 342 judged cells the median of $\pi\,\mathrm{SE}_{\rm MC}/I_{\rm ref}$ for intensity falls from 0.284% to 0.163%.
+
+**Repeat the transport.** The twilight runs use the full grid of 361 cells, with 2,000,000 paths per cell at 93° and 4,000,000 at 96°.
+The daytime runs use 57 cells at viewing azimuths 10°, 90° and 170°, with 4,000,000 paths per cell and stream.
+The runner writes one JSON file per cell and stream.
+The archived cells were computed with the same seeds before the code was arranged for this release.
+On one of the platforms that produced the archive, this release reproduces the intensity mean of the first 20,000-path batch of five archived E3 cells at 60°, 80° and 96°, covering streams 0 to 2, bit for bit.
+Other platforms can differ in the last bits. [Runner and seeds](bin/e3.py)
+
+```sh
+run_cells() {
+    python bin/e3.py --inputs work/e3-inputs --out work/e3-cells \
+      --case "$1" --sza "$2" --grid "$3" --paths "$4" --stream "$5"
+}
+run_cells e3 93 full 2000000 0
+run_cells e3 96 full 4000000 0
+for model_case in e3 e1; do
+    for sza in 60 80; do run_cells "$model_case" "$sza" day57 4000000 0; done
+done
+run_cells e3 80 day57 4000000 1
+for stream in 1 2; do run_cells e3 96 full 4000000 "$stream"; done
+python bin/judge_e3.py --cells work/e3-cells --ref work/e3-inputs/smartg_ground.npz \
+  --case e3 --sza 80 --stream 0 1
+```
+
 ## Other Table 19 checks
 
 **IPRT E1.** Begin with the fingerprinted Rayleigh profile and SMART-G reference above.

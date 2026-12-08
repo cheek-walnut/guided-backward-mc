@@ -28,17 +28,24 @@ It cannot resolve the difference in the higher orders. [Quadrature](bin/direct2.
 
 ## Observable and geometry
 
-The path carries linear polarisation to account for its effect on intensity.
-Emergent Stokes $Q$ and $U$ have no output validation here.
-The model omits circular polarisation and refraction.
+The IPRT E3 comparison checks ground-level $I,Q,U,V$ at 450 nm for unguided transport with a desert dust matrix and molecular absorption.
+The sign of circular polarisation remains unresolved.
+The comparison reverses the MC sign to match SMART-G, so it tests the magnitude and angular pattern of $V$ under that convention. [Stokes frames and matrix signs](METHOD.md)
+Guiding with the aerosol matrix and four-component transport, other wavelengths, the 120 km sensor and E3 solar zenith angles of 30°, 87°, 90° and 99° remain untested.
+The model omits refraction.
 These comparisons cover straight rays, spherical layers, a collimated Sun and a Lambertian surface.
 Level heights are measured from the sphere of the given radius, and every tree used here starts at 0 km. The solar shadow uses that sphere, so a tree whose lowest level lies above 0 km is outside this scope.
 Clouds, non-spherical geometry and anisotropic reflection are outside their scope. [Estimator and phase matrices](METHOD.md) · [Geometry](gmc/geometry.py)
 
 ## External comparisons and sampling uncertainty
 
-The IPRT E1 benchmark compares intensity for a pure Rayleigh atmosphere over black ground at 450 nm.
-It covers solar zenith angles of 93° and 96°.
+The IPRT E1 benchmark compares pure Rayleigh intensity over black ground at 450 nm at solar zenith angles of 93° and 96°.
+The E3 four-component checks passed at 93° and 96° and in the daytime checks at 60° and 80°, including the daytime E1 controls. [Verdicts and precision limits](REPRODUCE.md#iprt-phase-iii-e3)
+SMART-G supplies the only external E3 reference.
+At 96° the unguided path scores have heavy tails, and the median relative standard error of the SMART-G intensity is about 0.68% across the judged cells.
+The median reference share of the intensity comparison variance is about 84% in the registered run and 94% after pooling two additional streams.
+More MC paths refine the cell estimates, but this reference cannot resolve a bias smaller than its sampling uncertainty.
+
 For the Figure 1 spectrum, the published MYSTIC comparison reaches 105°.
 The deep eight-state luminance results rely on agreement between guides built from the same optics. [E1 configuration](bin/e1.py) · [Guide comparisons in Tables 19 and 20](https://github.com/cheek-walnut/sosfuse2/blob/v1.10.5/docs/VALIDATION.md#backward-monte-carlo-reference-1104)
 

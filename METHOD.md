@@ -3,11 +3,23 @@
 The observable is the radiance in the observer's viewing direction divided by the normal-incidence solar irradiance $E_0$.
 The Sun is a collimated, unpolarised source.
 The estimator follows straight rays through concentric shells of uniform optical properties.
-Each path carries an adjoint Stokes row $a=(a_I,a_Q,a_U)$.
-Its initial value $(1,0,0)$ selects intensity at the observer.
+By default a path carries an adjoint Stokes row $a=(a_I,a_Q,a_U)$ starting at $(1,0,0)$ to measure intensity.
+With `components=4` the row also carries $a_V$ through every scattering.
+Aerosol matrices with nonzero $P_{34}$ couple $V$ back into $I$, $Q$ and $U$, so they require `components=4`.
+With `stokes=True`, `observer_rows` starts one analyser per requested Stokes component and `run` returns a score per path, scattering order and analyser.
+The positive $Q$ axis lies in the observer's local meridian.
+At zenith or nadir, `meridian_rotation` gives the rotation from the fallback meridian to the requested viewing azimuth. [Observer frame](gmc/phase.py) · [Viewing geometry](gmc/scene.py)
+
 The default Rayleigh depolarisation factor is 0.03.
 The code rotates the Stokes row into and out of the scattering plane at each event.
-The aerosols use tabulated $P_{11}$ and depolarise the scattered light. [Estimator](gmc/estimator.py) · [Phase matrices](gmc/phase.py) · [Optical inputs](gmc/optics.py)
+The original optical trees supply only aerosol $P_{11}$ and those aerosols depolarise the scattered light.
+For E3, `optics.layers` combines Rayleigh scattering and molecular absorption with uniform extinction inside an `AerosolBox`.
+The solver interpolates $P_{11},P_{12},P_{22},P_{33},P_{34},P_{44}$ linearly in scattering angle and divides all six elements by the spherical mean of the interpolated $P_{11}$.
+This unit-mean normalisation matched the daytime comparisons, where using the unnormalised table for direct sunlight gave large discrepancies. [Phase matrices](gmc/phase.py) · [Optical inputs](gmc/optics.py)
+
+The IPRT file's fourth phase element enters the Mueller matrix at $(3,4)$ with its tabulated sign and at $(4,3)$ with the opposite sign.
+MC $V$ and the published SMART-G $V$ have opposite signs, so the comparison uses $-V_{\rm MC}$.
+An independent reference with a documented handedness convention is needed to settle the sign. [E3 comparison](REPRODUCE.md#iprt-phase-iii-e3)
 
 ## Light received from one segment
 
@@ -17,7 +29,7 @@ Let $T_\odot(t)$ be transmittance from the point to the Sun in direction $\hat s
 The Earth's shadow gives $T_\odot=0$.
 Write $\beta_s$ for the total scattering coefficient and $M$ for the scattering-fraction-weighted Mueller matrix.
 Its intensity phase function has mean one over solid angle.
-With $e_I=(1,0,0)^T$, sunlight scattered into the segment contributes
+With $e_I$ the unit vector selecting the intensity component of the incident sunlight, scattering into the segment contributes
 
 $$
 \int_0^D T(t)\,\beta_s(t)\,T_\odot(t)\,

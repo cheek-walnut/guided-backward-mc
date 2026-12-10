@@ -215,12 +215,12 @@ def markdown(r):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--cells', type=Path, required=True, help='Cell summary CSV or run directory')
-    p.add_argument('--ref', type=Path, required=True)
-    p.add_argument('--case', choices=('e1', 'e3'), required=True)
-    p.add_argument('--sza', type=int, required=True)
-    p.add_argument('--stream', type=int, nargs='+', default=[0])
-    p.add_argument('--json', type=Path)
-    p.add_argument('--md', type=Path)
+    p.add_argument('--ref', type=Path, required=True, help='smartg_ground.npz written by e3_inputs.py')
+    p.add_argument('--case', choices=('e1', 'e3'), required=True, help='Case to judge')
+    p.add_argument('--sza', type=int, required=True, help='Solar zenith angle in degrees')
+    p.add_argument('--stream', type=int, nargs='+', default=[0], help='Streams to pool by path count (default: 0)')
+    p.add_argument('--json', type=Path, help='Write the full report to this JSON file')
+    p.add_argument('--md', type=Path, help='Write the printed Markdown summary to this file')
     a = p.parse_args()
     if min(a.stream) < 0 or len(set(a.stream)) != len(a.stream):
         p.error('E_CELLS expected distinct nonnegative streams')

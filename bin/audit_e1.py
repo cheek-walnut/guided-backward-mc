@@ -43,7 +43,12 @@ def main():
     if not files:
         return
 
-    from netCDF4 import Dataset
+    try:
+        from netCDF4 import Dataset
+    except ModuleNotFoundError as exc:
+        if exc.name != 'netCDF4':
+            raise
+        parser.exit(2, 'netCDF4 is required. Install the test extra with python -m pip install ".[test]".\n')
 
     rows = defaultdict(list)
     horizon = defaultdict(int)

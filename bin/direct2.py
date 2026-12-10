@@ -3,7 +3,8 @@
 No random numbers, no proposal densities, no roulette: view-segment nodes x direction cells x second-segment nodes, with
 the same geometry, optics and polarised phase matrices as the Monte Carlo. It checks the Monte Carlo's order-2 column.
 
-    direct2.py --tree DIR --out DIR --sza 108 [--view-nodes 96] [--second-nodes 32]
+    direct2.py --tree DIR --out DIR --sza 108 [--view-nodes 96] [--elevation-subdivisions 4] [--azimuth-cells 96]
+               [--second-nodes 32]
 """
 import argparse
 import json
@@ -33,14 +34,18 @@ def quadrature_nodes(sh, opt, x, d, n):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--sza', type=float, required=True)
-    parser.add_argument('--view-nodes', '--n1', type=int, default=96)
-    parser.add_argument('--elevation-subdivisions', '--sub', type=int, default=4)
-    parser.add_argument('--azimuth-cells', '--az', type=int, default=96)
-    parser.add_argument('--second-nodes', '--n2', type=int, default=32)
-    parser.add_argument('--tree', type=Path, required=True)
-    parser.add_argument('--out', type=Path, required=True)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--sza', type=float, required=True, help='solar zenith angle in degrees')
+    parser.add_argument('--view-nodes', '--n1', type=int, default=96,
+                        help='quadrature nodes on the view segment, an even number (default: 96)')
+    parser.add_argument('--elevation-subdivisions', '--sub', type=int, default=4,
+                        help='direction cells per elevation interval of the guide grid (default: 4)')
+    parser.add_argument('--azimuth-cells', '--az', type=int, default=96, help='direction cells in azimuth (default: 96)')
+    parser.add_argument('--second-nodes', '--n2', type=int, default=32,
+                        help='quadrature nodes on each second segment, an even number (default: 32)')
+    parser.add_argument('--tree', type=Path, required=True,
+                        help='state A optical input directory; the calculation uses wavelength index 12 (555.8 nm)')
+    parser.add_argument('--out', type=Path, required=True, help='output directory; one JSON per resolution')
     args = parser.parse_args()
     if any(n < 2 or n % 2 for n in (args.view_nodes, args.second_nodes)):
         parser.error('E_STRATA: view and second node counts must be positive and even')

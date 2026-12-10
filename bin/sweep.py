@@ -1,19 +1,25 @@
 """Sweep cells (wavelength x solar zenith angle x view) of one input tree with one estimator; one JSON per cell, resumable.
 
-    sweep.py --tree DIR --albedo A --wl 0-29 --sza 93,96,99 --view 20.25:0.5 --estimator guided-5pass --paths 93:1000000,99:2000000
+    sweep.py --tree DIR --albedo A --wl 0-29 --sza 93,96,99 --view 20.25:0.5 --estimator guided-5pass --paths 93:1000000,2000000
              --out DIR [--variant 11] [--z-obs 0.1] [--alpha 0.3] [--nodes 16] [--batch 4000] [--seed 1] [--jobs N]
+             [--guide-orders K] [--floor-mult 1] [--stream S] [--tag SUFFIX]
 
 Use unguided, guided-1pass, guided-3pass, guided-5pass or guided-10pass.
 Guided estimators project the field the indicated number of times. Path counts are fixed per cell before the run (--paths N, or per SZA as sza:N pairs with an optional default
 N); a run never stops on reaching a target error, which would favour small low samples in heavy-tailed cells.
 Random streams are keyed by (seed, wavelength, SZA, view, estimator[, --stream]), so every cell is independent and a rerun of a cell
-reproduces it. Guides are built once per wavelength before the cells (content-addressed cache, gmc/build.py).
+reproduces it. Guides are built once per wavelength that still has a cell to run (content-addressed cache, gmc/build.py);
+each build prints a 'guide wl' line. Arguments are checked before any cell starts. Input files, the observer height and
+existing cell files are checked when their cell runs, by which time earlier cells may have been written and guides built.
+A rejected argument, an unreadable file or an input rejected with an E_ code ends the run with exit status 2 and the cause
+on the last line of standard error.
 Output: <out>/<estimator>/wl<k>_sza<s>_el<e>_az<a>_s<seed>.json with mean and SE per order (estimator.ORDERS plus
 'high' = a3p + g3p), path count, events, CPU and wall seconds, and tail diagnostics (non-zero share, top 1 % share,
 largest path share, batch-mean SE).
 """
 import argparse
 import json
+import math
 import os
 import struct
 import sys
@@ -36,24 +42,56 @@ _optics_by_wavelength, _guides_by_wavelength = {}, {}
 
 
 def parse_list(s, cast=float):
+    """Comma-separated values. With cast=int a part lo-hi is an inclusive range."""
     out = []
     for part in s.split(','):
-        if '-' in part and cast is int:
-            lo, hi = part.split('-')
-            out += list(range(int(lo), int(hi) + 1))
-        elif part:
-            out.append(cast(part))
+        try:
+            if '-' in part and cast is int:
+                lo, hi = map(int, part.split('-'))
+                values = list(range(lo, hi + 1))
+            else:
+                values = [cast(part)]
+        except ValueError:
+            values = []
+        if not values or not all(math.isfinite(v) for v in values):
+            expected = 'an integer or an ascending lo-hi range' if cast is int else 'a finite number'
+            raise ValueError(f'E_LIST: {part!r} is not {expected}')
+        out += values
     return out
 
 
 def parse_paths(s):
-    if ':' not in s:
-        return {'default': int(float(s))}
+    """Path counts as sza:N pairs. A bare N or default:N applies to every other SZA."""
     out = {}
     for part in s.split(','):
-        k, v = part.split(':')
-        out['default' if k == 'default' else float(k)] = int(float(v))
+        k, pair, v = part.partition(':')
+        if not pair:
+            k, v = 'default', part
+        try:
+            key = k if k == 'default' else float(k)
+            n = float(v)
+        except ValueError:
+            raise ValueError(f'E_PATHS: {part!r} is not N, default:N or sza:N') from None
+        if key in out or (key != 'default' and not math.isfinite(key)):
+            raise ValueError(f'E_PATHS: duplicate or non-finite SZA in {part!r}')
+        if not (math.isfinite(n) and n >= 2 and n.is_integer()):
+            raise ValueError(f'E_PATHS: the path count in {part!r} must be an integer of at least 2')
+        out[key] = int(n)
     return out
+
+
+def parse_views(s):
+    """Comma-separated elevation:azimuth pairs in degrees."""
+    views = []
+    for part in s.split(','):
+        try:
+            el, az = map(float, part.split(':'))
+        except ValueError:
+            el = az = math.nan
+        if not (math.isfinite(el) and math.isfinite(az)):
+            raise ValueError(f'E_LIST: view {part!r} is not a finite elevation:azimuth pair')
+        views.append((el, az))
+    return views
 
 
 def rng_key(seed, wl, sza, el, az, method, stream=None):
@@ -111,7 +149,7 @@ def cell(key):
     path = root / (_settings.estimator + _settings.tag) / filename
     target_paths = _settings.paths.get(sza, _settings.paths.get('default'))
     if target_paths is None:
-        raise SystemExit(f'E_PATHS: no path count for SZA {sza:g}')
+        raise ValueError(f'E_PATHS: no path count for SZA {sza:g}')
     if target_paths < 2 or _settings.batch < 1:
         raise ValueError('E_PATHS: at least two paths and a positive batch size are required')
     metadata = {
@@ -187,49 +225,90 @@ def init(args):
     _settings = args
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--tree', required=True)
-    parser.add_argument('--albedo', type=float, required=True)
-    parser.add_argument('--variant', default='11')
-    parser.add_argument('--wl', required=True)
-    parser.add_argument('--sza', required=True)
-    parser.add_argument('--view', default='20.25:0.5')
-    parser.add_argument('--z-obs', type=float, default=0.1)
-    parser.add_argument('--estimator', type=estimator_name, choices=sorted(STREAM_CODES), required=True)
-    parser.add_argument('--alpha', type=float, default=0.3)
-    parser.add_argument('--nodes', type=int, default=16)
-    parser.add_argument('--paths', required=True)
-    parser.add_argument('--batch', type=int, default=4000)
-    parser.add_argument('--seed', type=int, default=1)
-    parser.add_argument('--out', required=True)
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--tree', required=True, help='optical input directory, laid out like examples/layers')
+    parser.add_argument('--albedo', type=float, required=True, help='Lambertian surface albedo')
+    parser.add_argument('--variant', default='11', help='absorber set: reads abs_<variant>/wl_NN.dat when the tree has it (default: 11)')
+    parser.add_argument('--wl', required=True, help='wavelength indices, as a list with inclusive ranges: 0-29 or 0,12,29')
+    parser.add_argument('--sza', required=True, help='solar zenith angles in degrees: 93,96,99')
+    parser.add_argument('--view', default='20.25:0.5',
+                        help='views as elevation:azimuth pairs in degrees, azimuth relative to the sun: 20.25:0.5,1.35:0.5 (default: 20.25:0.5)')
+    parser.add_argument('--z-obs', type=float, default=0.1, help='observer height above the surface in km (default: 0.1)')
+    parser.add_argument('--estimator', type=estimator_name, choices=sorted(STREAM_CODES), required=True,
+                        help='unguided, or a guide projected the indicated number of times')
+    parser.add_argument('--alpha', type=float, default=0.3,
+                        help='analogue share of the guided distance and direction mixtures (default: 0.3)')
+    parser.add_argument('--nodes', type=int, default=16, help='score intervals on each path segment (default: 16)')
+    parser.add_argument('--paths', required=True,
+                        help='paths per cell: N for every cell, or sza:N pairs with an optional default N, as in 93:1000000,2000000')
+    parser.add_argument('--batch', type=int, default=4000,
+                        help='paths per batch; a replay of a cell needs the same value (default: 4000)')
+    parser.add_argument('--seed', type=int, default=1, help='first word of the random key (default: 1)')
+    parser.add_argument('--out', required=True, help='output root; existing cell files are kept, and one recorded with other settings is an error')
     parser.add_argument('--guide-orders', type=int, default=None, help='guide event and direction sampling below this scattering order; roulette still uses the guide')
     parser.add_argument('--floor-mult', type=float, default=1.0, help='roulette floor = 1e-3 x guide view radiance x this')
     parser.add_argument('--stream', type=int, default=None,
                     help='extra word of the random key, e.g. a state number: the key holds no tree, so two trees swept '
                          'with the same seed would otherwise share their random numbers')
     parser.add_argument('--tag', default='', help='suffix of the output folder <estimator><tag>')
-    parser.add_argument('--jobs', type=int, default=1)
-    args = parser.parse_args()
-    args.paths = parse_paths(args.paths)
-    wls = parse_list(args.wl, int)
-    views = [tuple(float(x) for x in v.split(':')) for v in args.view.split(',')]
-    keys = [(w, s, e, z) for w in wls for s in parse_list(args.sza) for e, z in views]
+    parser.add_argument('--jobs', type=int, default=1, help='worker processes (default: 1)')
+    args = parser.parse_args(argv)
+    try:
+        args.paths = parse_paths(args.paths)
+        wls = parse_list(args.wl, int)
+        szas = parse_list(args.sza)
+        views = parse_views(args.view)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if args.jobs < 1:
+        parser.error('E_JOBS: --jobs must be a positive integer')
+    if args.batch < 1:
+        parser.error('E_PATHS: --batch must be a positive integer')
+    if args.seed < 0 or (args.stream is not None and args.stream < 0):
+        parser.error('E_RNG_KEY: --seed and --stream must be nonnegative')
+    if 'default' not in args.paths and any(s not in args.paths for s in szas):
+        missing = ', '.join(f'{s:g}' for s in szas if s not in args.paths)
+        parser.error(f'E_PATHS: no path count for SZA {missing}; add sza:N pairs or a default N')
+    keys = [(w, s, e, z) for w in wls for s in szas for e, z in views]
+    if len({cell_filename(*key, args.seed) for key in keys}) != len(keys):
+        parser.error('E_LIST: --wl, --sza and --view name the same cell more than once')
     init(args)
     t = time.monotonic()
+
     def report(results):
         for i, r in enumerate(results, 1):
             print(f"cell {i}/{len(keys)} wl {r['wl_index']:02d} sza {r['sza']:g} "
                   f"I {r['mean'][0]:.10e} SE {r['se'][0]:.4e} cpu {r['cpu_seconds']:.1f}s", flush=True)
 
-    if args.jobs == 1:
-        report(map(cell, keys))
-    else:
-        with Pool(args.jobs, initializer=init, initargs=(args,)) as pool:
-            if args.estimator != 'unguided':
-                for wl, sec in pool.imap_unordered(prebake, wls):
-                    print(f'guide wl {wl:02d} {sec:.0f}s', flush=True)
-            report(pool.imap_unordered(cell, keys))
+    def guide_line(wl, seconds):
+        print(f'guide wl {wl:02d} {seconds:.0f}s', flush=True)
+
+    def serial(todo):
+        built = set()
+        for key in keys:
+            if key in todo and key[0] not in built:
+                guide_line(*prebake(key[0]))
+                built.add(key[0])
+            yield cell(key)
+
+    try:
+        # Only wavelengths with a cell still to run need a guide; finished cells are read back and compared.
+        todo = set()
+        if args.estimator != 'unguided':
+            todo = {key for key in keys
+                    if not run_files(Path(args.out), args.estimator, cell_filename(*key, args.seed), args.tag)}
+        if args.jobs == 1:
+            report(serial(todo))
+        else:
+            with Pool(args.jobs, initializer=init, initargs=(args,)) as pool:
+                for wl, seconds in pool.imap_unordered(prebake, sorted({key[0] for key in todo})):
+                    guide_line(wl, seconds)
+                report(pool.imap_unordered(cell, keys))
+    except (OSError, ValueError) as exc:
+        if isinstance(exc, ValueError) and not str(exc).startswith('E_'):
+            raise
+        parser.exit(2, f'{exc}\n')
     print(f'SWEEP_DONE {args.estimator} cells {len(keys)} seconds {time.monotonic() - t:.0f}', flush=True)
 
 

@@ -1,4 +1,8 @@
 """Synthetic checks for the ground-cell comparison and resumable output."""
+from argparse import Namespace
+from collections import Counter
+import csv
+from itertools import product
 import json
 from pathlib import Path
 import sys
@@ -76,3 +80,19 @@ def test_reuse_and_conflicting_publication(tmp_path):
     with pytest.raises(ValueError, match='E_CELL_MISMATCH.*paths'):
         e3.publish(path, dict(result, paths=40), dict(settings, paths=40))
     assert json.loads(path.read_text()) == result
+
+
+def test_archived_cells_use_the_runner_columns_and_complete_grids():
+    """Every archived case, angle and stream must be readable by the judgment script on its full direction grid."""
+    with (Path(__file__).resolve().parents[1] / 'runs' / 'e3_cells.csv').open(newline='') as f:
+        reader = csv.DictReader(f)
+        assert tuple(reader.fieldnames) == e3.CSV_FIELDS
+        records = list(reader)
+    groups = Counter((r['case'], float(r['sza']), int(r['stream'])) for r in records)
+    assert len(groups) == 9 and sum(groups.values()) == len(records)
+    for (case, sza, stream), count in groups.items():
+        judge.settings(case, sza)
+        azimuths = (10, 90, 170) if sza in (60, 80) else range(0, 181, 10)
+        cells = judge.selected(records, Namespace(case=case, sza=sza, stream=[stream]))
+        assert cells.keys() == {(vza, vaa, stream) for vza, vaa in product(judge.VZA, azimuths)}
+        assert count == len(cells) == (57 if sza in (60, 80) else 361)

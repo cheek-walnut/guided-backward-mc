@@ -2,6 +2,8 @@
 import dataclasses
 import importlib.util
 import json
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -95,6 +97,97 @@ def test_sweep_cell_is_fixed_size_and_reproducible(tmp_path, monkeypatch, small_
     assert sw.get_optics(WL).albedo == 0.9
     if est == 'T2a':
         assert sw.get_guide(WL).opt is sw.get_optics(WL)
+
+
+def test_bundled_example_gives_the_documented_intensity(tmp_path, capsys):
+    """The example command in README.md and REPRODUCE.md: unguided, seed 7, one batch of 4000 paths at 93 degrees."""
+    _sweep().main(['--tree', str(TREE), '--albedo', '0.3', '--wl', '0', '--sza', '93', '--view', '20.25:0.5',
+                   '--estimator', 'unguided', '--paths', '4000', '--seed', '7', '--out', str(tmp_path)])
+    assert capsys.readouterr().out.startswith('cell 1/1 wl 00 sza 93 I 1.52488')
+    result = json.loads((tmp_path / 'unguided' / 'wl00_sza93_el20.25_az0.5_s7.json').read_text())
+    assert result['mean'][0] == pytest.approx(1.5248875617e-03, rel=1e-6)
+    assert result['se'][0] == pytest.approx(1.2181e-05, rel=1e-4)
+    assert result['paths'] == result['batch'] == 4000
+
+
+def test_sweep_lists_reject_malformed_values():
+    """Malformed lists must fail with a stable code instead of being skipped or truncated."""
+    sw = _sweep()
+    assert sw.parse_paths('93:4000,2000') == {93.0: 4000, 'default': 2000}
+    assert sw.parse_views('20.25:0.5,10:179.5') == [(20.25, 0.5), (10.0, 179.5)]
+    for parse, text, code in [(sw.parse_list, '93-96', 'E_LIST'), (sw.parse_list, '93,96,', 'E_LIST'),
+                              (sw.parse_list, 'inf', 'E_LIST'), (sw.parse_views, '20.25', 'E_LIST'),
+                              (sw.parse_views, '20.25:nan', 'E_LIST'), (sw.parse_paths, '4000.7', 'E_PATHS'),
+                              (sw.parse_paths, '93:1', 'E_PATHS'), (sw.parse_paths, '93:5,93.0:6', 'E_PATHS'),
+                              (sw.parse_paths, '93:4000:2', 'E_PATHS'), (sw.parse_paths, '93:', 'E_PATHS')]:
+        with pytest.raises(ValueError, match=code):
+            parse(text)
+    with pytest.raises(ValueError, match='E_LIST'):
+        sw.parse_list('3-1', int)
+
+
+def _sweep_args(out, *extra):
+    return ['--tree', str(TREE), '--albedo', str(ALBEDO), '--wl', str(WL), '--seed', '7', '--out', str(out), *extra]
+
+
+def test_sweep_stops_before_the_pool_when_an_angle_has_no_path_count(tmp_path):
+    """A parallel run with an unusable argument must end at once with a usage error and no output."""
+    r = subprocess.run([sys.executable, '-B', str(ROOT / 'bin' / 'sweep.py'), *_sweep_args(tmp_path / 'out'),
+                        '--estimator', 'unguided', '--sza', '93,96', '--paths', '93:4000', '--jobs', '2'],
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 2 and 'E_PATHS: no path count for SZA 96' in r.stderr
+    assert 'Traceback' not in r.stderr and not (tmp_path / 'out').exists()
+
+
+@pytest.mark.parametrize('extra, message', [
+    (['--sza', '93', '--paths', '4000', '--jobs', '0'], 'E_JOBS'),
+    (['--sza', '93', '--paths', '4000', '--batch', '0'], 'E_PATHS'),
+    (['--sza', '93,93.0', '--paths', '4000'], 'E_LIST'),
+    (['--sza', '93', '--paths', '4000', '--tree', 'missing-tree'], 'missing-tree'),
+])
+def test_sweep_reports_rejected_arguments_and_inputs_on_the_last_line(tmp_path, capsys, extra, message):
+    """Argument errors and unreadable inputs must exit with status 2 and name the cause."""
+    sw = _sweep()
+    with pytest.raises(SystemExit) as stop:
+        sw.main([*_sweep_args(tmp_path / 'out'), '--estimator', 'unguided', *extra])
+    assert stop.value.code == 2 and message in capsys.readouterr().err.splitlines()[-1]
+    assert not (tmp_path / 'out').exists()
+
+
+def test_serial_sweep_announces_guides_and_skips_them_for_finished_cells(tmp_path, monkeypatch, capsys, small_guide_grid):
+    """A guide is built and reported before the first unfinished cell of its wavelength, and not for finished cells."""
+    sw = _sweep()
+    monkeypatch.setenv('SPHERICAL_MC_CACHE', str(tmp_path / 'cache'))
+    args = [*_sweep_args(tmp_path / 'out'), '--estimator', 'guided-1pass', '--paths', '1500', '--batch', '700']
+    sw.main([*args, '--sza', '93'])
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split()[:3] for line in lines] == [['guide', 'wl', '00'], ['cell', '1/1', 'wl'], ['SWEEP_DONE', 'guided-1pass', 'cells']]
+    cell_file = tmp_path / 'out' / 'guided-1pass' / sw.cell_filename(WL, 93.0, 20.25, 0.5, 7)
+    first = cell_file.read_text()
+
+    # A finished sweep needs no guide, even when the guide cache is empty.
+    sw.clear_cache()
+    monkeypatch.setenv('SPHERICAL_MC_CACHE', str(tmp_path / 'empty'))
+    sw.main([*args, '--sza', '93'])
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split()[0] for line in lines] == ['cell', 'SWEEP_DONE'] and lines[0].startswith('cell 1/1 wl 00 sza 93 I ')
+    assert cell_file.read_text() == first and not (tmp_path / 'empty').exists()
+
+    # The finished cell is read back first; the guide is built once for the remaining cell.
+    sw.main([*args, '--sza', '93,96'])
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split()[0] for line in lines] == ['cell', 'guide', 'cell', 'SWEEP_DONE']
+    assert cell_file.read_text() == first
+
+
+@pytest.mark.parametrize('script', sorted(path.name for path in (ROOT / 'bin').glob('*.py')))
+def test_every_script_describes_itself(script):
+    """--help must work without optional packages or input files and start with a description."""
+    r = subprocess.run([sys.executable, '-B', str(ROOT / 'bin' / script), '--help'], capture_output=True, text=True)
+    assert r.returncode == 0
+    usage, _, rest = r.stdout.partition('\n\n')
+    assert usage.startswith('usage: ' + script)
+    assert rest and not rest.startswith(('options:', 'optional arguments:'))
 
 
 def test_cache_reloads_intermediate_projection(opt, tmp_path, monkeypatch, small_guide_grid):

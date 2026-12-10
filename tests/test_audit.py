@@ -39,6 +39,29 @@ def test_missing_validation_lists_files_and_finishes(tmp_path, monkeypatch, caps
     assert '108 a3p -4.963' in out
 
 
+def test_archive_audit_keeps_the_documented_counts(monkeypatch, capsys):
+    """The pooled counts and the closing deep-check line quoted in REPRODUCE.md come from the archive."""
+    out = audit(monkeypatch, capsys).splitlines()
+    first = out.index('Figure 1: SZA wavelength_nm runs paths I SE high_I high_SE') + 1
+    last = out.index('Deep check: SZA order unguided/guided-1 (%) SE (%)')
+    pairs = [line.split() for line in out[first:last]]
+    assert len(pairs) == 180 and sum(int(pair[2]) for pair in pairs) == 330
+    assert {pair[0] for pair in pairs} == {'93', '96', '99', '102', '105', '108'}
+    assert out[-3] == '108 I -1.680 1.097'
+    import audit as script
+    assert len(script.read(script.RUNS / 'deep_check.csv')) == 215
+
+
+def test_archived_efficiency_gains_round_to_the_quoted_factors(monkeypatch):
+    """Five-pass over unguided efficiency at two significant figures, as annotated in the efficiency figure."""
+    monkeypatch.syspath_prepend(str(BIN))
+    import audit as script
+    import figures
+    efficiency = figures.sampling_efficiency(script.read(script.RUNS / 'deep_check.csv'))
+    gains = [efficiency[sza]['guided-5pass'] / efficiency[sza]['unguided'] for sza in (105, 108)]
+    assert [float(format(gain, '.2g')) for gain in gains] == [2900, 6600]
+
+
 def test_fresh_spectrum_uses_path_weights_and_available_matches(tmp_path, monkeypatch, capsys):
     """Pool by path count across both directory spellings and reject duplicate runs."""
     for seed, paths, total, se in [(1, 100, 1, 0.1), (2, 300, 3, 0.2)]:
@@ -138,3 +161,25 @@ def test_e1_reads_ground_stokes_i_and_excludes_horizon(tmp_path, monkeypatch, ca
     assert '1 directions below 90, 1 horizon directions excluded' in out
     assert '1 directions outside the reference grid' in out
     assert 'MC/SMART-G-1 +0.000 ± 7.071%, chi2/direction 0.00' in out
+
+
+def test_readers_name_netcdf4_when_it_is_missing(tmp_path, monkeypatch, capsys):
+    """Without netCDF4 the scripts still print their help and end a run by naming the package to install."""
+    monkeypatch.syspath_prepend(str(BIN))
+    monkeypatch.setitem(sys.modules, 'netCDF4', None)
+    monkeypatch.delitem(sys.modules, 'e3_inputs', raising=False)
+    import audit_e1
+    import e3_inputs
+    record(tmp_path / 'unguided' / 'sza93' / 'vza0_vaa0.json', sza=93, vza=0, vaa=0, orders=['total'], mean=[1.], se=[0.1])
+    reference = tmp_path / 'e1.nc'
+    reference.write_bytes(b'')
+    for script, args, status in [(e3_inputs, ['--help'], 0),
+                                 (e3_inputs, ['--iprt', tmp_path, '--out', tmp_path / 'out'], 2),
+                                 (audit_e1, ['--runs', tmp_path / 'unguided', '--smartg', reference], 2)]:
+        monkeypatch.setattr(sys, 'argv', [script.__name__ + '.py', *map(str, args)])
+        with pytest.raises(SystemExit) as stop:
+            script.main()
+        assert stop.value.code == status
+        message = capsys.readouterr().err
+        assert ('netCDF4 is required' in message and '[test]' in message) == (status == 2)
+    assert not (tmp_path / 'out').exists()

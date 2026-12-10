@@ -20,13 +20,14 @@ SEED_WORDS = {'unguided': 49, 'guided-1pass': 97, 'guided-5pass': 115, 'engine-m
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--tree', required=True)
-    p.add_argument('--sza', type=int, required=True)
-    p.add_argument('--estimator', type=estimator_name, choices=sorted(SEED_WORDS), required=True)
-    p.add_argument('--alpha', type=float, default=0.3)
-    p.add_argument('--paths', type=int, required=True)
-    p.add_argument('--seed', type=int, required=True)
-    p.add_argument('--batch', type=int, default=4000)
+    p.add_argument('--tree', required=True, help='State A optical input directory')
+    p.add_argument('--sza', type=int, required=True, help='Solar zenith angle in degrees')
+    p.add_argument('--estimator', type=estimator_name, choices=sorted(SEED_WORDS), required=True,
+                   help='Estimator of the archived row')
+    p.add_argument('--alpha', type=float, default=0.3, help='Analogue share of the guided mixtures (default: 0.3)')
+    p.add_argument('--paths', type=int, required=True, help='Path count of the archived row')
+    p.add_argument('--seed', type=int, required=True, help='Seed of the archived row')
+    p.add_argument('--batch', type=int, default=4000, help='Paths per batch (default: 4000)')
     p.add_argument('--field', type=Path, help='Baked L and C arrays from the original run (required for engine-moments)')
     args = p.parse_args()
     if args.paths < 2 or args.batch < 1:

@@ -23,10 +23,11 @@ GUIDED = [(0, 0), (34, 0), (60, 0), (60, 90), (60, 180), (84, 0), (84, 180),
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--tau', required=True, type=Path)
-    parser.add_argument('--sza', type=int, choices=[93, 96], required=True)
-    parser.add_argument('--view', type=int, nargs=2, metavar=('VZA', 'VAA'))
-    parser.add_argument('--guided', action='store_true')
+    parser.add_argument('--tau', required=True, type=Path, help='Rayleigh optical-depth profile at 450 nm')
+    parser.add_argument('--sza', type=int, choices=[93, 96], required=True, help='Solar zenith angle in degrees')
+    parser.add_argument('--view', type=int, nargs=2, metavar=('VZA', 'VAA'), help='Run one direction instead of the grid')
+    parser.add_argument('--guided', action='store_true',
+                        help='Use the five-pass guide and its 18 directions instead of the unguided 361-direction grid')
     parser.add_argument('--out', type=Path, help='Write one JSON per direction under unguided/ or guided-5pass/')
     args = parser.parse_args()
     print('input file\n' + str(args.tau), flush=True)

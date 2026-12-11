@@ -40,3 +40,93 @@ jobs:
           cd "$VIRTUAL_ENV/share/spherical-backward-mc"
           python -m pytest -q
           python bin/audit.py
+
+  drjit-llvm:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        python: ["3.12"]
+    env:
+      UV_NO_CACHE: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      VECLIB_MAXIMUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      GMC_REQUIRE_DRJIT: "1"
+      DRJIT_MIN_TESTS: "72"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install build tool
+        run: python -m pip install --no-cache-dir uv
+      - name: Locate LLVM shared library
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libllvm18
+            mapfile -t dirs < <(dpkg-query -L libllvm18 | grep -E '/(llvm-18/lib|x86_64-linux-gnu)$')
+            mapfile -t libs < <(dpkg-query -L libllvm18 | grep -E '/libLLVM[^/]*\.so(\..*)?$')
+          else
+            brew list llvm@18 >/dev/null 2>&1 || brew install llvm@18
+            dirs=("$(brew --prefix llvm@18)/lib")
+            libs=("${dirs[0]}/libLLVM.dylib" "${dirs[0]}"/libLLVM*.dylib)
+          fi
+          for lib in "${libs[@]}"; do
+            if [[ -f "$lib" ]]; then
+              echo "DRJIT_LIBLLVM_PATH=$lib" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "LLVM shared library not found" >&2
+          for dir in "${dirs[@]}"; do ls -la "$dir" >&2; done
+          exit 1
+      - name: Build and install
+        shell: bash
+        run: |
+          uv build
+          wheel=("$PWD"/dist/*.whl)
+          cd "$RUNNER_TEMP"
+          uv venv --python "$(command -v python)" .venv
+          source .venv/bin/activate
+          uv pip install "${wheel[0]}[test,drjit]"
+      - name: Check installed LLVM backend
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/.venv/bin/activate"
+          cd "$VIRTUAL_ENV/share/spherical-backward-mc"
+          python - <<'PY'
+          import drjit as dr
+          assert dr.has_backend(dr.JitBackend.LLVM), "LLVM backend unavailable"
+          assert dr.sum(dr.arange(dr.llvm.Int, 3) + 1)[0] == 6
+          import gmc_drjit.zones.estimator
+          PY
+      - name: Run and verify installed tests
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/.venv/bin/activate"
+          cd "$VIRTUAL_ENV/share/spherical-backward-mc"
+          status=0
+          python -m pytest -q -rs --junitxml "$RUNNER_TEMP/junit.xml" || status=$?
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse(Path(os.environ["RUNNER_TEMP"]) / "junit.xml")
+          suites = list(root.iter("testsuite"))
+          failures = sum(int(s.attrib["failures"]) for s in suites)
+          errors = sum(int(s.attrib["errors"]) for s in suites)
+          cases = [c for c in root.iter("testcase")
+                   if Path(c.get("file", "")).name.startswith("test_drjit_")
+                   or any(p.startswith("test_drjit_") for p in c.get("classname", "").split("."))]
+          skipped = sum(c.find("skipped") is not None for c in cases)
+          minimum = int(os.environ["DRJIT_MIN_TESTS"])
+          print(f"failures={failures} errors={errors} drjit={len(cases)} minimum={minimum} skipped={skipped}")
+          assert failures == errors == skipped == 0 and len(cases) >= minimum
+          PY
+          test "$status" -eq 0
+          python bin/audit.py

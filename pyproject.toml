@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "spherical-backward-mc"
-version = "0.2.1"
+version = "0.3.0"
 description = "Backward Monte Carlo reference for spherical twilight radiance"
 readme = "README.md"
 license = "MIT"
@@ -15,6 +15,7 @@ dependencies = ["numpy>=2.0"]
 [project.optional-dependencies]
 test = ["pytest>=7", "netCDF4>=1.7.2"]
 plot = ["matplotlib>=3.8"]
+drjit = ["drjit==1.5.0"]
 
 [tool.hatch.build]
 reproducible = true
@@ -23,13 +24,13 @@ reproducible = true
 include = [
     "/.github/workflows/test.yml", "/.gitignore", "/CITATION.cff", "/CHANGELOG.md",
     "/DATA_RIGHTS.md", "/LICENSE", "/LIMITATIONS.md", "/METHOD.md", "/README.md", "/REPRODUCE.md",
-    "/gmc/*.py", "/historical/*.py", "/bin/*.py", "/tests/*.py",
+    "/gmc/*.py", "/gmc_drjit/**/*.py", "/historical/*.py", "/bin/*.py", "/tests/*.py",
     "/runs/*.csv", "/runs/*.json", "/runs/inputs/*.sha256", "/examples/layers/**/*.dat", "/examples/layers/**/*.cdl",
     "/docs/figures/*.png",
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["gmc", "historical"]
+packages = ["gmc", "historical", "gmc_drjit"]
 
 [tool.hatch.build.targets.wheel.shared-data]
 bin = "share/spherical-backward-mc/bin"

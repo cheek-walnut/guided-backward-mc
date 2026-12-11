@@ -114,6 +114,25 @@ Guiding the free path, the scattering direction and the roulette with an approxi
 Twilight-specific variance reduction also appears in the spherical model MCC++ ([Postylyakov, 2004](https://doi.org/10.1016/j.jqsrt.2004.01.009)) and in an open-source deep-twilight code ([Muno459/twilight](https://github.com/Muno459/twilight/tree/411c293f518f75b8f69c98d5401aa32c87aeb0f6)).
 This code applies these ideas with a guide built from its own single-scattering field and evaluates them for ground-based views at solar zenith angles up to 108°.
 
+## Dr.Jit path sampling
+
+The zones tracer uses the same stratified direct score, single event distribution, mixture of phase and guide directions, and Russian roulette as NumPy with `mode='segment'`.
+The guide affects only the sampling probabilities.
+Zones traces paths in float32 and NumPy traces them in float64.
+
+Philox generates random draws keyed by path, depth and stratum.
+In `tracer.run(count, seed, offset=0, *, loop=DEFAULT_LOOP)`, path `i` uses counter `offset + i`.
+For successive calls with one seed, advance the offset by the number of paths already traced.
+An `offset + count` above 2³² raises `E_ZONES_COUNT`.
+Continue with a new seed and offset zero when the counters run out.
+
+The default loop, `'refill:65536'`, traces paths in one kernel with a fixed pool of up to 65,536 lanes.
+Each lane takes the next path when its current path ends.
+The refill loop also accepts `'refill'` or an explicit lane limit with `'refill:L'`.
+The `'symbolic'` loop also traces paths in one kernel, and `'chunked:K'` runs the lane loop in chunks.
+The `'wavefront'` loop launches a kernel at each depth.
+Choose a path count per call that fits device memory. [Score reproducibility](LIMITATIONS.md#drjit-zones)
+
 ## Reading the scores
 
 The total includes atmospheric scattering and ground reflection.

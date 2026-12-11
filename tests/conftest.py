@@ -21,3 +21,15 @@ def small_guide_grid(monkeypatch):
     monkeypatch.setattr(guide, 'N_AZ', 3)
     monkeypatch.setattr(guide, 'H_NODES', np.array([0., 5., 20., 50., 80.]))
     monkeypatch.setattr(guide, 'CHI_NODES', np.deg2rad(np.arange(84., 123., 3.)))
+
+
+@pytest.fixture(scope='module')
+def guide(opt):
+    """Reproducible positive radiance and moment tables on the full direction grid."""
+    from gmc.guide import Guide
+
+    field = Guide(opt)
+    rng = np.random.default_rng(913)
+    field.L[:] = rng.uniform(0.5e-5, 1.5e-5, field.L.shape)
+    field.C[:] = rng.uniform(0.5e-5, 1.5e-5, field.C.shape)
+    return field

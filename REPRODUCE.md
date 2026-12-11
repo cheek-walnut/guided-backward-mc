@@ -31,6 +31,9 @@ These values refer to the example command above. [Synthetic optics](examples/lay
 To run the implementation tests offline, use `python -m pytest -q` with pytest installed.
 The SMART-G file-reader test also needs netCDF4. [Tests](tests/) · [Optional NetCDF test](tests/test_audit.py)
 
+For the zones tests, install the test and Dr.Jit extras with `pip install ".[test,drjit]"`.
+Run `GMC_REQUIRE_DRJIT=1 python -m pytest -q tests/test_drjit_zones.py tests/test_drjit_megakernel.py` to make a missing Dr.Jit installation or LLVM backend fail the checks instead of skipping them.
+
 ## Compare with the published columns
 
 Set `VALIDATION` to the local `docs/validation` directory from the tagged sosfuse2 source.

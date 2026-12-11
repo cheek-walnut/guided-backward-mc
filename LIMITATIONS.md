@@ -55,6 +55,31 @@ Agreement between guide settings is an internal check.
 The reported standard errors describe sampling variation.
 They exclude uncertainty in optical inputs, layer resolution and surface physics. [Path diagnostics](bin/sweep.py) · [Published finite-sample and layer checks](https://github.com/cheek-walnut/sosfuse2/blob/v1.10.5/docs/VALIDATION.md#backward-monte-carlo-reference-1104)
 
+## Dr.Jit zones
+
+Zones returns intensity only.
+The `Tracer` constructor raises `ValueError` with the following prefixes for unsupported settings.
+
+| Prefix | Rejected settings |
+|---|---|
+| `E_DRJIT_CONFIG` | `mode='point'`, an odd `nodes` value or one below two, or a supplied `shells` object other than `Shells`. |
+| `E_ZONES_UNSUPPORTED` | `stokes=True`, `components=4`, `aerosol_direct=True`, or an aerosol scattering matrix in `opt.aer_matrix`. |
+| `E_DRJIT_GUIDE` | A guide in a nonlocal frame or on a different grid from the zones tracer. |
+| `E_DRJIT_PROBABILITY` | A mixture probability, survival probability or reference scale outside its allowed range. |
+
+Zones uses guides built on the CPU with `gmc.build.build(opt, kind)`, including for GPU runs.
+`gmc.build.cache_dir()` gives the guide cache directory, and `SPHERICAL_MC_CACHE` sets its parent directory. [Guide builder](gmc/build.py)
+
+The float32 path scores repeat on the same machine with the same backend, configuration, seed and offset.
+The lane loops give byte-identical scores for each path on that machine.
+Wavefront scores match byte for byte when Dr.Jit sums blocks in the same order and otherwise agree to a relative tolerance of 1e-3 per path.
+CI tests LLVM only and does not test CUDA or Metal; before release the README example printed the same values on all three backends. [Loop choices](METHOD.md#drjit-path-sampling)
+
+For state A at 555.8 nm, the five-pass zones estimate on an NVIDIA GPU with CUDA was compared with the archived NumPy estimate for the Figure 1 view at 0.1 km observer height.
+At 105° and 108° respectively, zones differed from NumPy by −0.04% and −0.23% in total intensity and by +0.07% and −0.13% for orders three and higher.
+All four differences were within 1.12 combined standard errors, with the uncertainty dominated by the archived NumPy estimates.
+The two runs used the same guide at 105° and different guides at 108°. [Archived NumPy summaries](runs/figure1.csv)
+
 ## Replaying a result
 
 The archived spectra can be pooled directly.

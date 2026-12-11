@@ -56,6 +56,51 @@ Table 22 uses the Monte Carlo samples from Table 20 with a refined engine grid.
 An earlier Table 19 check also used a guide derived from engine output.
 That field changes the sampling probabilities alone. [Why the guide preserves the expectation](METHOD.md#why-the-guide-preserves-the-expectation) · [Reproduction instructions](REPRODUCE.md) · [Published figures and tables](https://github.com/cheek-walnut/sosfuse2/blob/v1.10.5/docs/VALIDATION.md#backward-monte-carlo-reference-1104)
 
+## Optional Dr.Jit estimator
+
+`gmc_drjit.zones` runs the NumPy segment estimator in Dr.Jit and returns intensity only.
+`Tracer` takes a `gmc.estimator.Config` and uploads the optics and guide tables to the device once. [Sampling method](METHOD.md#drjit-path-sampling) · [Supported settings](LIMITATIONS.md#drjit-zones)
+
+Run the installation command and the Python example from the source root.
+
+```sh
+pip install ".[drjit]"
+```
+
+The `drjit` extra installs `drjit==1.5.0` and is optional for NumPy runs.
+The default backend, `'llvm'`, uses the LLVM JIT on the CPU and needs the libLLVM shared library.
+Dr.Jit searches the standard locations for libLLVM, or you can set `DRJIT_LIBLLVM_PATH` to the library file.
+Use `'cuda'` for an NVIDIA GPU with the NVIDIA driver, or `'metal'` for an Apple GPU on macOS.
+CI runs the zones tests on LLVM with CPython 3.12 on ubuntu-24.04 (x86-64) and macos-15 (arm64).
+CUDA and Metal are outside CI coverage; the example below printed the same values on LLVM, CUDA and Metal before release.
+
+```python
+import numpy as np
+
+from gmc import build, optics
+from gmc.estimator import Config, ORDERS
+from gmc.scene import line_of_sight
+from gmc_drjit.zones.estimator import Tracer, DEFAULT_LOOP
+
+opt = optics.load("examples/layers", wl_index=0, albedo=0.3)
+guide = build.build(opt, "guided-5pass")
+sun, x0, d0 = line_of_sight(opt, sza=93)
+ref = float(guide.radiance(x0[None], d0[None], sun)[0])
+cfg = Config(opt, sun, x0, d0, guide=guide, ref=ref, floor=ref * 1e-3)
+tracer = Tracer(cfg, backend="llvm")
+scores, stats = tracer.run(count=4000, seed=7, loop=DEFAULT_LOOP)
+
+means = scores.mean(axis=0, dtype=np.float64)
+errors = scores.std(axis=0, dtype=np.float64, ddof=1) / np.sqrt(len(scores))
+for order, mean, se in zip(ORDERS, means, errors):
+    print(f"{order}: {mean:.6g} ± {se:.2g}")
+```
+
+`scores` is a float32 array of shape `(count, 6)` with columns `total`, `a1`, `a2`, `a3p`, `g12` and `g3p`.
+The example prints the mean and one standard error for each column. [Reading the scores](METHOD.md#reading-the-scores)
+Its first run builds and caches the five-pass guide, about half a CPU-minute for this atmosphere; later runs read the cached guide.
+`stats` is a dictionary that includes the segment count.
+
 ## Licence and data
 
 The source code, the run summaries and allocations under `runs/`, the input fingerprints and the synthetic example under `examples/layers/` are distributed under the [MIT licence](LICENSE).

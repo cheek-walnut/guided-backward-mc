@@ -481,7 +481,7 @@ def test_supported_config(B, opt):
     ('mode', 'point'), ('nodes', 0), ('nodes', 3), ('shells', object()),
     ('stokes', True), ('components', 4), ('aerosol_direct', True), ('aer_matrix', np.zeros((2, 6, 2))),
     ('alpha_s', 0.), ('alpha_s', 1.1), ('alpha_d', 0.), ('alpha_d', 1.1),
-    ('r_min', 0.), ('r_min', 1.1), ('r_min', 1e-50), ('ref', 0.), ('ref', np.inf), ('ref', 1e100),
+    ('r_min', 0.), ('r_min', 1.1), ('r_min', 1e-50), ('ref', 0.), ('ref', np.inf), ('ref', 1e100), ('ref', 1e-45),
     ('floor', np.nan), ('floor', 1e100),
 ])
 def test_unsupported_settings_rejected(B, opt, field, value):
@@ -562,13 +562,17 @@ def test_guide_grid_rejected(B, opt, guide, invalid):
 
 def test_backend_and_seed_rejected(B, opt):
     cfg = estimator.Config(opt, *line_of_sight(opt, 96))
-    with pytest.raises(ValueError, match='E_DRJIT_BACKEND'):
-        Tracer(cfg, backend='bogus')
+    for backend in ('bogus', [], None):
+        with pytest.raises(ValueError, match='E_DRJIT_BACKEND'):
+            Tracer(cfg, backend=backend)
     tracer = Tracer(cfg)
     for seed in (-1, 2**64, 1.5):
         with pytest.raises(ValueError, match='E_SEED'):
             tracer.run(8, seed)
     tracer.run(8, 2**64 - 1)
+    for ref, floor in ((1e-45, None), (1., np.nan)):
+        with pytest.raises(ValueError, match='E_REF' if floor is None else 'E_FLOOR'):
+            tracer.run_rays(tracer.up0, tracer.h0, tracer.d0, ref, 7, floor=floor, count=8)
 
 
 def test_path_id_range_guard(B, opt):

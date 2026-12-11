@@ -71,7 +71,7 @@ The `Tracer` constructor raises `ValueError` with the following prefixes for uns
 
 `Tracer` keeps a deep copy of the `Config` it receives, optics and guide included, so later changes to those objects do not affect it.
 `run` requires the observer to lie below the top level `opt.z[-1]` (`E_OBSERVER`); the NumPy path also accepts an observer on that level.
-`run` takes integer seeds in [0, 2⁶⁴) (`E_SEED`).
+`run` takes integer seeds in [0, 2⁶⁴) (`E_SEED`); `run_rays` also requires each reference scale to be at least the smallest normal float32 (`E_REF`) and each floor to be finite (`E_FLOOR`).
 
 Zones uses guides built on the CPU with `gmc.build.build(opt, kind)`, including for GPU runs.
 `gmc.build.cache_dir()` gives the guide cache directory, and `SPHERICAL_MC_CACHE` sets its parent directory. [Guide builder](gmc/build.py)

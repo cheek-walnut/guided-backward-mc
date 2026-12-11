@@ -17,6 +17,7 @@ from .sampling import TICKS, boundary, choose, choose_lane, lane_block_sum, row_
 # This refill width was fastest or within measurement noise on the backends tested.
 # Each refill call uses one kernel launch. Size calls to fit device memory.
 DEFAULT_LOOP = 'refill:65536'
+FLOAT32_TINY = float(np.finfo(np.float32).tiny)  # smallest normal float32
 
 
 class Stream:
@@ -110,10 +111,11 @@ class Tracer:
             single = [np.float32(v) for v in (cfg.alpha_s, cfg.alpha_d, cfg.r_min, cfg.ref, cfg.floor)]
         if not (0 < cfg.alpha_s <= 1 and 0 < cfg.alpha_d <= 1 and 0 < cfg.r_min <= 1 and
                 math.isfinite(cfg.ref) and cfg.ref > 0 and math.isfinite(cfg.floor) and
-                all(v > 0 for v in single[:4]) and all(np.isfinite(v) for v in single)):
+                all(v > 0 for v in single[:3]) and single[3] >= FLOAT32_TINY and all(np.isfinite(v) for v in single)):
             raise ValueError('E_DRJIT_PROBABILITY: expected mixture and survival probabilities, a reference scale '
                              'and a floor that stay positive (floor: finite) in float32')
-        jit = {'llvm': dr.JitBackend.LLVM, 'cuda': dr.JitBackend.CUDA, 'metal': dr.JitBackend.Metal}.get(backend)
+        backends = {'llvm': dr.JitBackend.LLVM, 'cuda': dr.JitBackend.CUDA, 'metal': dr.JitBackend.Metal}
+        jit = backends.get(backend) if isinstance(backend, str) else None
         if jit is None or not dr.has_backend(jit):
             raise ValueError(f"E_DRJIT_BACKEND: expected an available backend 'llvm', 'cuda' or 'metal', got {backend!r}")
         B = self.B = importlib.import_module('drjit.' + backend)
@@ -370,11 +372,14 @@ class Tracer:
             raise ValueError(f'E_METRICS: expected True, False, or "deferred", got {metrics!r}')
         B = self.B
         up, h, d, ref = B.Array3f(up), B.Float(h), B.Array3f(d), B.Float(ref)
-        if not dr.all(dr.isfinite(ref) & (ref > 0)):
-            raise ValueError('E_REF: expected finite positive per-path reference')
+        # The roulette divides by ref: keep it a normal float32 number so that 1/ref stays finite.
+        if not dr.all(dr.isfinite(ref) & (ref >= FLOAT32_TINY)):
+            raise ValueError('E_REF: expected a finite per-path reference of at least the smallest normal float32')
         if not dr.all((h >= self.cfg.opt.z[0]) & (h < self.cfg.opt.z[-1])):
             raise ValueError('E_OBSERVER: expected altitude inside the optical atmosphere')
         floor = ref * (self.cfg.floor / self.cfg.ref) if floor is None else B.Float(floor)
+        if not dr.all(dr.isfinite(floor)):
+            raise ValueError('E_FLOOR: expected a finite per-path roulette floor')
         widths = [dr.width(a) for a in (up, h, d, ref, floor)]
         count = max(widths) if count is None else count
         if count < 0 or count >= (1 << 31):

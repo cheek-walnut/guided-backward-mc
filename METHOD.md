@@ -128,9 +128,10 @@ Continue with a new seed and offset zero when the counters run out.
 
 The default loop, `'refill:65536'`, traces paths in one kernel with a fixed pool of up to 65,536 lanes.
 Each lane takes the next path when its current path ends.
-The refill loop also accepts `'refill'` or an explicit lane limit with `'refill:L'`.
+The refill loop also accepts `'refill'` (32,768 lanes) or an explicit lane limit with `'refill:L'`.
 The `'symbolic'` loop also traces paths in one kernel, and `'chunked:K'` runs the lane loop in chunks.
 The `'wavefront'` loop launches a kernel at each depth.
+The `validate`, `skip_zero_shells` and `metrics` options of `run` apply to the lane loops; `'wavefront'` ignores them.
 Choose a path count per call that fits device memory. [Score reproducibility](LIMITATIONS.md#drjit-zones)
 
 ## Reading the scores

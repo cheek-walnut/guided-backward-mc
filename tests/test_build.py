@@ -144,6 +144,8 @@ def test_sweep_stops_before_the_pool_when_an_angle_has_no_path_count(tmp_path):
     (['--sza', '93', '--paths', '4000', '--batch', '0'], 'E_PATHS'),
     (['--sza', '93,93.0', '--paths', '4000'], 'E_LIST'),
     (['--sza', '93', '--paths', '4000', '--tree', 'missing-tree'], 'missing-tree'),
+    (['--sza', '-5', '--paths', '4000'], 'E_LIST'),
+    (['--sza', '93', '--paths', '4000', '--nodes', '3'], 'E_STRATA'),
 ])
 def test_sweep_reports_rejected_arguments_and_inputs_on_the_last_line(tmp_path, capsys, extra, message):
     """Argument errors and unreadable inputs must exit with status 2 and name the cause."""
@@ -152,6 +154,20 @@ def test_sweep_reports_rejected_arguments_and_inputs_on_the_last_line(tmp_path, 
         sw.main([*_sweep_args(tmp_path / 'out'), '--estimator', 'unguided', *extra])
     assert stop.value.code == 2 and message in capsys.readouterr().err.splitlines()[-1]
     assert not (tmp_path / 'out').exists()
+
+
+@pytest.mark.parametrize('extra, message', [
+    (['--alpha', '1.5'], 'E_MIXTURE'),
+    (['--floor-mult', 'nan'], 'E_ROULETTE'),
+])
+def test_guided_sweep_rejects_sampling_settings_before_building_guides(tmp_path, monkeypatch, capsys, extra, message):
+    sw = _sweep()
+    monkeypatch.setenv('SPHERICAL_MC_CACHE', str(tmp_path / 'cache'))
+    with pytest.raises(SystemExit) as stop:
+        sw.main([*_sweep_args(tmp_path / 'out'), '--estimator', 'guided-1pass', '--sza', '93', '--paths', '100', *extra])
+    captured = capsys.readouterr()
+    assert stop.value.code == 2 and message in captured.err.splitlines()[-1]
+    assert 'guide wl' not in captured.out and not (tmp_path / 'cache').exists()
 
 
 def test_serial_sweep_announces_guides_and_skips_them_for_finished_cells(tmp_path, monkeypatch, capsys, small_guide_grid):

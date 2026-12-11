@@ -138,8 +138,8 @@ def main():
     parser.add_argument('--validation', type=Path,
                         help='local sosfuse2 v1.10.5 docs/validation directory')
     parser.add_argument('--out', type=Path, default=RUNS.parent / 'docs' / 'figures',
-                        help='output directory (default: docs/figures in the source tree)')
-    parser.add_argument('--theme', choices=(*THEMES, 'both'), default='both')
+                        help='output directory (default: docs/figures in the source tree; pass --out when running an installed copy)')
+    parser.add_argument('--theme', choices=(*THEMES, 'both'), default='both', help='colour theme to draw (default: both)')
     args = parser.parse_args()
     try:
         import matplotlib

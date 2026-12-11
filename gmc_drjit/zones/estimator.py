@@ -85,9 +85,9 @@ def node_edges(ray, m, n):
 class Tracer:
     """Upload immutable optics and guide once. Input is a gmc.estimator.Config."""
     def __init__(self, cfg, backend='llvm'):
-        # Keep a copy: the checks below and the uploaded tables describe these settings, so later changes
-        # to the caller's Config must not reach run().
-        cfg = copy.copy(cfg)
+        # Keep a deep copy (optics and guide included): the checks below and the uploaded tables describe these
+        # settings, so later changes to the caller's objects must not reach run().
+        cfg = copy.deepcopy(cfg)
         if (cfg.mode != 'segment' or cfg.nodes < 2 or cfg.nodes % 2 or
                 cfg.shells is not None and type(cfg.shells) is not Shells):
             raise ValueError('E_DRJIT_CONFIG: spherical segment scoring with even strata required')
@@ -105,10 +105,17 @@ class Tracer:
             raise ValueError('E_ZONES_UNSUPPORTED: not implemented in the zones tracer: ' + ', '.join(unsupported))
         if cfg.guide is not None and (not isinstance(cfg.guide, SphericalGuide) or cfg.guide.frame != 'local'):
             raise ValueError('E_DRJIT_GUIDE: expected local spherical guide')
+        # The kernels use float32: the probabilities must stay positive and the scales finite after rounding.
+        with np.errstate(over='ignore', under='ignore'):
+            single = [np.float32(v) for v in (cfg.alpha_s, cfg.alpha_d, cfg.r_min, cfg.ref, cfg.floor)]
         if not (0 < cfg.alpha_s <= 1 and 0 < cfg.alpha_d <= 1 and 0 < cfg.r_min <= 1 and
-                math.isfinite(cfg.ref) and cfg.ref > 0 and math.isfinite(cfg.floor)):
-            raise ValueError('E_DRJIT_PROBABILITY: expected positive mixture and survival probabilities, '
-                             'a finite positive reference scale and a finite floor')
+                math.isfinite(cfg.ref) and cfg.ref > 0 and math.isfinite(cfg.floor) and
+                all(v > 0 for v in single[:4]) and all(np.isfinite(v) for v in single)):
+            raise ValueError('E_DRJIT_PROBABILITY: expected mixture and survival probabilities, a reference scale '
+                             'and a floor that stay positive (floor: finite) in float32')
+        jit = {'llvm': dr.JitBackend.LLVM, 'cuda': dr.JitBackend.CUDA, 'metal': dr.JitBackend.Metal}.get(backend)
+        if jit is None or not dr.has_backend(jit):
+            raise ValueError(f"E_DRJIT_BACKEND: expected an available backend 'llvm', 'cuda' or 'metal', got {backend!r}")
         B = self.B = importlib.import_module('drjit.' + backend)
         self.backend = backend
         self.cfg = cfg
@@ -372,6 +379,8 @@ class Tracer:
         count = max(widths) if count is None else count
         if count < 0 or count >= (1 << 31):
             raise ValueError(f'E_COUNT: expected 0 <= count < 2^31, got {count}')
+        if not isinstance(seed, (int, np.integer)) or not 0 <= seed < (1 << 64):
+            raise ValueError(f'E_SEED: expected an integer seed in [0, 2^64), got {seed!r}')
         # Path ids are UInt32 Philox counters. Past 2^32 they wrap and reuse the first paths' random streams
         # (the standard error is then too small; the mean stays unbiased). Continue with a new seed instead.
         if offset < 0 or offset + count > (1 << 32):
@@ -389,7 +398,7 @@ class Tracer:
             return self._run_refill(up, h, d, ref, floor, count, seed, offset, chunk_steps,
                                     validate=validate, skip_zero_shells=skip_zero_shells, metrics=metrics)
         if count == 0:
-            return np.zeros((0, len(ORDERS)), dtype=np.float32), dict(segments=0, events=0)
+            return np.zeros((0, len(ORDERS)), dtype=np.float32), dict(segments=0, events=0, lane_efficiency=None)
         idx = dr.arange(B.UInt, count)
         scores = [dr.zeros(B.Float, count) for _ in ORDERS]
         row = B.Array3f(1, 0, 0)
@@ -416,7 +425,8 @@ class Tracer:
             dr.eval(idx, up, h, d, row, na, ng, *scores)
         else:
             raise RuntimeError(f'{dr.width(idx)} paths still alive after max_events={self.cfg.max_events}')
-        return np.column_stack([np.asarray(col) for col in scores]), dict(segments=segments, events=segments)
+        return (np.column_stack([np.asarray(col) for col in scores]),
+                dict(segments=segments, events=segments, lane_efficiency=None))
 
     def _fault_claim(self, claim_p, count_u):
         fault = self._test_fault

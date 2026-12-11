@@ -26,13 +26,14 @@ import sys
 import time
 from multiprocessing import Pool
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gmc import build, estimator, optics
 from gmc.methods import estimator_name, run_files
-from gmc.sampling import roulette_reference
+from gmc.sampling import roulette_reference, validate_sampling
 from gmc.scene import line_of_sight
 
 # Fixed final entropy words used by the recorded sweeps.
@@ -267,6 +268,16 @@ def main(argv=None):
         parser.error('E_PATHS: --batch must be a positive integer')
     if args.seed < 0 or (args.stream is not None and args.stream < 0):
         parser.error('E_RNG_KEY: --seed and --stream must be nonnegative')
+    if any(not 0 <= s <= 180 for s in szas):
+        parser.error('E_LIST: --sza must lie in [0, 180] degrees')
+    # The sampling settings every cell passes to estimator.Config, checked here before any guide is built.
+    guided = args.estimator != 'unguided'
+    try:
+        validate_sampling(SimpleNamespace(guide=object() if guided else None, alpha_s=args.alpha, alpha_d=args.alpha,
+                                          r_min=estimator.Config.r_min, ref=1.0, floor=1e-3 * args.floor_mult if guided else 0.,
+                                          mode='segment', nodes=args.nodes))
+    except ValueError as exc:
+        parser.error(str(exc))
     if 'default' not in args.paths and any(s not in args.paths for s in szas):
         missing = ', '.join(f'{s:g}' for s in szas if s not in args.paths)
         parser.error(f'E_PATHS: no path count for SZA {missing}; add sza:N pairs or a default N')

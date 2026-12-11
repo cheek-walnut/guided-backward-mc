@@ -18,7 +18,7 @@ python bin/sweep.py --tree examples/layers --albedo 0.3 --wl 0 --sza 93 \
 
 The audit pools 330 run summaries into 180 Figure 1 wavelength–angle pairs.
 It also pools the 215 summaries of the earlier deep-angle check.
-Look for `108 I -1.680 1.097` at the end of the output.
+Look for `108 I -1.680 1.097` among the last three lines of the output.
 The last two columns are the percentage difference and its standard error in percentage points.
 The audit took less than one CPU-second in a timed run (`env time -p python bin/audit.py`). [Spectral runs](runs/figure1.csv) · [Deep-angle runs](runs/deep_check.csv) · [Audit calculation](bin/audit.py)
 

@@ -17,6 +17,9 @@ def tangent_frame(up, sun):
     return ex, dr.cross(up, ex)
 
 
+GUIDE_LIMIT = 1e30  # largest table magnitude accepted, eight orders of magnitude below the float32 maximum
+
+
 class Guide:
     def __init__(self, B, g):
         grid = (len(H_NODES), len(CHI_NODES))
@@ -24,10 +27,9 @@ class Guide:
         if (g.ne != ne or getattr(g.L, 'shape', None) != (*grid, ne, N_AZ) or
                 getattr(g.C, 'shape', None) != (*grid, 6)):
             raise ValueError('E_DRJIT_GUIDE: expected local spherical radiance and moment grids')
-        with np.errstate(over='ignore'):
-            finite = np.isfinite(np.asarray(g.L, np.float32)).all() and np.isfinite(np.asarray(g.C, np.float32)).all()
-        if not finite:
-            raise ValueError('E_DRJIT_GUIDE: radiance and moment tables must be finite in float32')
+        # Sector sums and guide masses add and scale table values in float32. Keep them far below its limit.
+        if not all(np.isfinite(t).all() and np.abs(t).max(initial=0.) <= GUIDE_LIMIT for t in (g.L, g.C)):
+            raise ValueError(f'E_DRJIT_GUIDE: radiance and moment tables must be finite with magnitude <= {GUIDE_LIMIT:g}')
         self.B = B
         self.ne, self.na = g.ne, N_AZ
         self.heights = B.Float(H_NODES)

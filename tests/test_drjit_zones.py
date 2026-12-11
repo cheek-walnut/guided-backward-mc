@@ -481,7 +481,8 @@ def test_supported_config(B, opt):
     ('mode', 'point'), ('nodes', 0), ('nodes', 3), ('shells', object()),
     ('stokes', True), ('components', 4), ('aerosol_direct', True), ('aer_matrix', np.zeros((2, 6, 2))),
     ('alpha_s', 0.), ('alpha_s', 1.1), ('alpha_d', 0.), ('alpha_d', 1.1),
-    ('r_min', 0.), ('r_min', 1.1), ('ref', 0.), ('ref', np.inf), ('floor', np.nan),
+    ('r_min', 0.), ('r_min', 1.1), ('r_min', 1e-50), ('ref', 0.), ('ref', np.inf), ('ref', 1e100),
+    ('floor', np.nan), ('floor', 1e100),
 ])
 def test_unsupported_settings_rejected(B, opt, field, value):
     cfg = estimator.Config(opt, *line_of_sight(opt, 96))
@@ -516,11 +517,14 @@ def test_phase_grid_must_stay_increasing_in_float32(B, opt):
 
 
 def test_config_is_copied(B, opt):
-    cfg = estimator.Config(opt, *line_of_sight(opt, 96))
+    own = replace(opt)  # this test changes its optics; keep the shared fixture intact
+    cfg = estimator.Config(own, *line_of_sight(own, 96))
     tracer = Tracer(cfg)
     reference, _ = tracer.run(64, 7)
     cfg.stokes, cfg.nodes = True, 4  # changes after construction do not reach the tracer
+    cfg.opt.albedo = 0.9
     assert tracer.cfg is not cfg and not tracer.cfg.stokes and tracer.cfg.nodes == 16
+    assert tracer.cfg.opt is not cfg.opt and tracer.cfg.opt.albedo == 0.3
     scores, _ = tracer.run(64, 7)
     assert scores.tobytes() == reference.tobytes()
 
@@ -531,7 +535,7 @@ def test_zero_paths(B, opt, loop):
     assert scores.shape == (0, 6) and scores.dtype == np.float32 and stats['segments'] == 0
 
 
-@pytest.mark.parametrize('invalid', ['type', 'frame', 'L', 'C', 'ne', 'overflow'])
+@pytest.mark.parametrize('invalid', ['type', 'frame', 'L', 'C', 'ne', 'overflow', 'large L', 'large C'])
 def test_guide_grid_rejected(B, opt, guide, invalid):
     g = copy(guide)
     if invalid == 'type':
@@ -545,10 +549,26 @@ def test_guide_grid_rejected(B, opt, guide, invalid):
     elif invalid == 'overflow':
         g.C = g.C.copy()
         g.C[..., 0] = 1e100  # finite in float64, infinite in float32
+    elif invalid == 'large L':
+        g.L = np.full_like(g.L, 3e38)  # finite in float32, but sector sums overflow
+    elif invalid == 'large C':
+        g.C = g.C.copy()
+        g.C[..., 0], g.C[..., 3] = 1e38, 2e38
     else:
         g.ne -= 1
     with pytest.raises(ValueError, match='E_DRJIT_GUIDE'):
         Tracer(estimator.Config(opt, *line_of_sight(opt, 96), guide=g))
+
+
+def test_backend_and_seed_rejected(B, opt):
+    cfg = estimator.Config(opt, *line_of_sight(opt, 96))
+    with pytest.raises(ValueError, match='E_DRJIT_BACKEND'):
+        Tracer(cfg, backend='bogus')
+    tracer = Tracer(cfg)
+    for seed in (-1, 2**64, 1.5):
+        with pytest.raises(ValueError, match='E_SEED'):
+            tracer.run(8, seed)
+    tracer.run(8, 2**64 - 1)
 
 
 def test_path_id_range_guard(B, opt):

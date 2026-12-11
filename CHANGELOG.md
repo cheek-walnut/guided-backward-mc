@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1
+
+`sweep.py` checks its arguments before any cell starts.
+Rejected arguments, unreadable input files and inputs refused with an `E_` code end the run with exit status 2 and the cause on the last line of standard error; cells already written are kept.
+`sweep.py` now rejects an empty list item, a path count that is not an integer and lists that name the same cell twice. Earlier versions skipped or truncated them.
+A parallel `sweep.py` run no longer waits indefinitely when a solar zenith angle has no path count.
+`state_case.py` reports an unusable `--export` before transport starts, and `e3_inputs.py` and `audit_e1.py` name the missing netCDF4 package instead of raising a traceback.
+Every script in `bin/` describes itself and its options in `--help`.
+The transport code in `gmc/` is unchanged.
+
 ## 0.2.0
 
 Add four-component Stokes output and six-element aerosol scattering matrices.

@@ -481,7 +481,7 @@ def test_supported_config(B, opt):
     ('mode', 'point'), ('nodes', 0), ('nodes', 3), ('shells', object()),
     ('stokes', True), ('components', 4), ('aerosol_direct', True), ('aer_matrix', np.zeros((2, 6, 2))),
     ('alpha_s', 0.), ('alpha_s', 1.1), ('alpha_d', 0.), ('alpha_d', 1.1),
-    ('r_min', 0.), ('r_min', 1.1), ('ref', 0.),
+    ('r_min', 0.), ('r_min', 1.1), ('ref', 0.), ('ref', np.inf), ('floor', np.nan),
 ])
 def test_unsupported_settings_rejected(B, opt, field, value):
     cfg = estimator.Config(opt, *line_of_sight(opt, 96))
@@ -492,7 +492,7 @@ def test_unsupported_settings_rejected(B, opt, field, value):
         setattr(cfg, field, value)
     if field in ('mode', 'nodes', 'shells'):
         error = 'E_DRJIT_CONFIG'
-    elif field in ('alpha_s', 'alpha_d', 'r_min', 'ref'):
+    elif field in ('alpha_s', 'alpha_d', 'r_min', 'ref', 'floor'):
         error = 'E_DRJIT_PROBABILITY'
     else:
         error = f'E_ZONES_UNSUPPORTED.*{field}'
@@ -500,7 +500,38 @@ def test_unsupported_settings_rejected(B, opt, field, value):
         Tracer(cfg)
 
 
-@pytest.mark.parametrize('invalid', ['type', 'frame', 'L', 'C', 'ne'])
+def test_shells_must_match_optics(B, opt):
+    cfg = estimator.Config(opt, *line_of_sight(opt, 96))
+    for shells in (Shells(opt.z * 2, opt.radius), Shells(opt.z, opt.radius + 1)):
+        with pytest.raises(ValueError, match='E_DRJIT_CONFIG.*shells'):
+            Tracer(replace(cfg, shells=shells))
+
+
+def test_phase_grid_must_stay_increasing_in_float32(B, opt):
+    mu = np.insert(opt.mu, len(opt.mu) - 1, 1 - 1e-9)  # rounds to 1 in float32
+    bad = replace(opt, mu=mu, p11=np.array([np.interp(mu, opt.mu, v) for v in opt.p11]),
+                  cdf=np.array([np.interp(mu, opt.mu, v) for v in opt.cdf]))
+    with pytest.raises(ValueError, match='E_DRJIT_PHASE_GRID'):
+        Tracer(estimator.Config(bad, *line_of_sight(bad, 96)))
+
+
+def test_config_is_copied(B, opt):
+    cfg = estimator.Config(opt, *line_of_sight(opt, 96))
+    tracer = Tracer(cfg)
+    reference, _ = tracer.run(64, 7)
+    cfg.stokes, cfg.nodes = True, 4  # changes after construction do not reach the tracer
+    assert tracer.cfg is not cfg and not tracer.cfg.stokes and tracer.cfg.nodes == 16
+    scores, _ = tracer.run(64, 7)
+    assert scores.tobytes() == reference.tobytes()
+
+
+@pytest.mark.parametrize('loop', ['wavefront', 'symbolic', 'chunked:4', 'refill:64'])
+def test_zero_paths(B, opt, loop):
+    scores, stats = Tracer(estimator.Config(opt, *line_of_sight(opt, 96))).run(0, 7, loop=loop)
+    assert scores.shape == (0, 6) and scores.dtype == np.float32 and stats['segments'] == 0
+
+
+@pytest.mark.parametrize('invalid', ['type', 'frame', 'L', 'C', 'ne', 'overflow'])
 def test_guide_grid_rejected(B, opt, guide, invalid):
     g = copy(guide)
     if invalid == 'type':
@@ -511,6 +542,9 @@ def test_guide_grid_rejected(B, opt, guide, invalid):
         g.L = g.L[..., :-1]
     elif invalid == 'C':
         g.C = g.C[:, :-1]
+    elif invalid == 'overflow':
+        g.C = g.C.copy()
+        g.C[..., 0] = 1e100  # finite in float64, infinite in float32
     else:
         g.ne -= 1
     with pytest.raises(ValueError, match='E_DRJIT_GUIDE'):

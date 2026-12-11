@@ -1,4 +1,5 @@
 """One-wavelength guided vector Monte Carlo on the sphere, with per-path scores."""
+import copy
 import importlib
 import math
 
@@ -84,9 +85,16 @@ def node_edges(ray, m, n):
 class Tracer:
     """Upload immutable optics and guide once. Input is a gmc.estimator.Config."""
     def __init__(self, cfg, backend='llvm'):
+        # Keep a copy: the checks below and the uploaded tables describe these settings, so later changes
+        # to the caller's Config must not reach run().
+        cfg = copy.copy(cfg)
         if (cfg.mode != 'segment' or cfg.nodes < 2 or cfg.nodes % 2 or
                 cfg.shells is not None and type(cfg.shells) is not Shells):
             raise ValueError('E_DRJIT_CONFIG: spherical segment scoring with even strata required')
+        # The tracer builds its shells from opt.z and opt.radius; other boundaries would be ignored.
+        if cfg.shells is not None and not (cfg.shells.radius == float(cfg.opt.radius) and np.array_equal(
+                cfg.shells.rho, cfg.opt.radius + np.asarray(cfg.opt.z, float))):
+            raise ValueError('E_DRJIT_CONFIG: shells must match the optical levels opt.z and opt.radius')
         # The tracer scores unpolarised intensity with scalar aerosol phase functions.
         unsupported = [text for text, on in (
             (f'components={cfg.components!r}', cfg.components != 3),
@@ -97,8 +105,10 @@ class Tracer:
             raise ValueError('E_ZONES_UNSUPPORTED: not implemented in the zones tracer: ' + ', '.join(unsupported))
         if cfg.guide is not None and (not isinstance(cfg.guide, SphericalGuide) or cfg.guide.frame != 'local'):
             raise ValueError('E_DRJIT_GUIDE: expected local spherical guide')
-        if not (0 < cfg.alpha_s <= 1 and 0 < cfg.alpha_d <= 1 and 0 < cfg.r_min <= 1 and cfg.ref > 0):
-            raise ValueError('E_DRJIT_PROBABILITY: expected positive mixture, survival and reference scales')
+        if not (0 < cfg.alpha_s <= 1 and 0 < cfg.alpha_d <= 1 and 0 < cfg.r_min <= 1 and
+                math.isfinite(cfg.ref) and cfg.ref > 0 and math.isfinite(cfg.floor)):
+            raise ValueError('E_DRJIT_PROBABILITY: expected positive mixture and survival probabilities, '
+                             'a finite positive reference scale and a finite floor')
         B = self.B = importlib.import_module('drjit.' + backend)
         self.backend = backend
         self.cfg = cfg
@@ -378,6 +388,8 @@ class Tracer:
         if mode == 'refill':
             return self._run_refill(up, h, d, ref, floor, count, seed, offset, chunk_steps,
                                     validate=validate, skip_zero_shells=skip_zero_shells, metrics=metrics)
+        if count == 0:
+            return np.zeros((0, len(ORDERS)), dtype=np.float32), dict(segments=0, events=0)
         idx = dr.arange(B.UInt, count)
         scores = [dr.zeros(B.Float, count) for _ in ORDERS]
         row = B.Array3f(1, 0, 0)

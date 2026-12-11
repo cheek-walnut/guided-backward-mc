@@ -24,6 +24,10 @@ class Guide:
         if (g.ne != ne or getattr(g.L, 'shape', None) != (*grid, ne, N_AZ) or
                 getattr(g.C, 'shape', None) != (*grid, 6)):
             raise ValueError('E_DRJIT_GUIDE: expected local spherical radiance and moment grids')
+        with np.errstate(over='ignore'):
+            finite = np.isfinite(np.asarray(g.L, np.float32)).all() and np.isfinite(np.asarray(g.C, np.float32)).all()
+        if not finite:
+            raise ValueError('E_DRJIT_GUIDE: radiance and moment tables must be finite in float32')
         self.B = B
         self.ne, self.na = g.ne, N_AZ
         self.heights = B.Float(H_NODES)

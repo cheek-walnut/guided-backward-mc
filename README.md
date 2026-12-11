@@ -68,6 +68,7 @@ pip install ".[drjit]"
 ```
 
 The `drjit` extra installs `drjit==1.5.0` and is optional for NumPy runs.
+Dr.Jit 1.5.0 is published as wheels only, for macOS on Apple silicon, Linux on x86-64 and aarch64, and Windows on x86-64; elsewhere, including Intel macOS, the extra does not install. [Dr.Jit 1.5.0 files](https://pypi.org/project/drjit/1.5.0/#files)
 The default backend, `'llvm'`, uses the LLVM JIT on the CPU and needs the libLLVM shared library.
 Dr.Jit searches the standard locations for libLLVM, or you can set `DRJIT_LIBLLVM_PATH` to the library file.
 Use `'cuda'` for an NVIDIA GPU with the NVIDIA driver, or `'metal'` for an Apple GPU on macOS.

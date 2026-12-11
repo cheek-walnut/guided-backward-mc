@@ -62,16 +62,20 @@ The `Tracer` constructor raises `ValueError` with the following prefixes for uns
 
 | Prefix | Rejected settings |
 |---|---|
-| `E_DRJIT_CONFIG` | `mode='point'`, an odd `nodes` value or one below two, or a supplied `shells` object other than `Shells`. |
+| `E_DRJIT_CONFIG` | `mode='point'`, an odd `nodes` value or one below two, or a supplied `shells` object that is not a `Shells` built from `opt.z` and `opt.radius`. |
 | `E_ZONES_UNSUPPORTED` | `stokes=True`, `components=4`, `aerosol_direct=True`, or an aerosol scattering matrix in `opt.aer_matrix`. |
-| `E_DRJIT_GUIDE` | A guide in a nonlocal frame or on a different grid from the zones tracer. |
-| `E_DRJIT_PROBABILITY` | A mixture probability, survival probability or reference scale outside its allowed range. |
+| `E_DRJIT_GUIDE` | A guide in a nonlocal frame, on a different grid from the zones tracer, or with tables that overflow float32. |
+| `E_DRJIT_PROBABILITY` | A mixture probability, survival probability or reference scale outside its allowed range, or a floor that is not finite. |
+| `E_DRJIT_PHASE_GRID` | Phase-function cosines `opt.mu` that are no longer strictly increasing after rounding to float32. |
+
+`Tracer` keeps a copy of the `Config` it receives, so later changes to that object do not affect it.
+`run` requires the observer to lie below the top level `opt.z[-1]` (`E_OBSERVER`); the NumPy path also accepts an observer on that level.
 
 Zones uses guides built on the CPU with `gmc.build.build(opt, kind)`, including for GPU runs.
 `gmc.build.cache_dir()` gives the guide cache directory, and `SPHERICAL_MC_CACHE` sets its parent directory. [Guide builder](gmc/build.py)
 
-The float32 path scores repeat on the same machine with the same backend, configuration, seed and offset.
-The lane loops give byte-identical scores for each path on that machine.
+With LLVM, runs with the same configuration, seed and offset repeat their float32 path scores on one machine, and the lane loops give byte-identical scores for each path.
+CI checks this on Linux x86-64 and macOS arm64.
 Wavefront scores match byte for byte when Dr.Jit sums blocks in the same order and otherwise agree to a relative tolerance of 1e-3 per path.
 CI tests LLVM only and does not test CUDA or Metal; before release the README example printed the same values on all three backends. [Loop choices](METHOD.md#drjit-path-sampling)
 

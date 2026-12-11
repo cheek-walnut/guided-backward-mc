@@ -42,6 +42,9 @@ class Phase:
         # A proposal bin must contain a cosine resolvable after FP32 rotation.
         # Coalesce only too-close knots in the proposal; physical P11 keeps its grid.
         grid = opt.mu.astype(np.float32)
+        if not np.all(np.diff(grid) > 0):
+            # P11 is interpolated on this grid; two cosines that round to one float32 value divide by zero.
+            raise ValueError('E_DRJIT_PHASE_GRID: phase-function cosines must stay strictly increasing in float32')
         knots = [0]
         margin = 8 * np.finfo(np.float32).eps
         for j in range(1, len(grid) - 1):

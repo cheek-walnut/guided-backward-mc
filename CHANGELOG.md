@@ -5,8 +5,8 @@
 The optional `gmc_drjit.zones` package adds `gmc_drjit.zones.estimator.Tracer` for LLVM, CUDA and Metal.
 The `drjit` extra installs `drjit==1.5.0`.
 The tracer returns float32 intensity scores and defaults to the `'refill:65536'` loop. [Usage example](README.md#optional-drjit-estimator)
-It rejects point scoring, odd node counts or counts below two, and supplied shell objects other than `Shells`.
-It also rejects Stokes output, four-component transport, direct aerosol scoring, aerosol scattering matrices, incompatible guides and invalid sampling probabilities or reference scales. [Error codes](LIMITATIONS.md#drjit-zones)
+It rejects point scoring, odd node counts or counts below two, and supplied shells that do not match the optical levels.
+It also rejects Stokes output, four-component transport, direct aerosol scoring, aerosol scattering matrices, incompatible guides, invalid sampling probabilities or reference scales, and phase-function grids that float32 cannot resolve. [Error codes](LIMITATIONS.md#drjit-zones)
 CI runs the zones tests on LLVM only.
 CUDA and Metal are outside CI coverage; the README example printed the same values on LLVM, CUDA and Metal.
 The NumPy path and `bin/audit.py` produce bit-for-bit identical output to 0.2.1.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+`bin/speed.py` times the NumPy estimator and the optional Dr.Jit zones tracer on the same case and summarises the timings with paired bootstrap intervals. [Performance](PERFORMANCE.md) gives the measured speedups on two machines, and `runs/speed.csv` holds the per-replicate records behind them.
+The tangent-path test of the zones event sampler now builds a last stratum below one ticket, so it checks the reserved ticket again.
+The transport code is unchanged; `bin/audit.py` output is bit-for-bit identical to 0.3.0.
+
 ## 0.3.0
 
 The optional `gmc_drjit.zones` package adds `gmc_drjit.zones.estimator.Tracer` for LLVM, CUDA and Metal.

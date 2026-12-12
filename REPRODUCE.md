@@ -32,7 +32,7 @@ To run the implementation tests offline, use `python -m pytest -q` with pytest i
 The SMART-G file-reader test also needs netCDF4. [Tests](tests/) · [Optional NetCDF test](tests/test_audit.py)
 
 For the zones tests, install the test and Dr.Jit extras with `pip install ".[test,drjit]"`.
-Run `GMC_REQUIRE_DRJIT=1 python -m pytest -q tests/test_drjit_zones.py tests/test_drjit_megakernel.py` to make a missing Dr.Jit installation or LLVM backend fail the checks instead of skipping them.
+Run `GMC_REQUIRE_DRJIT=1 python -m pytest -q tests/test_drjit_zones.py tests/test_drjit_megakernel.py tests/test_drjit_speed.py` to make a missing Dr.Jit installation or LLVM backend fail the checks instead of skipping them.
 
 ## Compare with the published columns
 
@@ -416,3 +416,34 @@ Each path count applies to one seed at one wavelength.
 
 The table supplies replay parameters for these checks.
 The run-by-run auxiliary schedule has no separate manifest in this distribution. [Available records](runs/)
+
+## Dr.Jit speed measurements
+
+The [performance tables](PERFORMANCE.md) come from `bin/speed.py` with the Dr.Jit extra installed.
+Each `measure` command times one case and appends its rows to a CSV file; `summarize` turns the rows into the tables.
+Set `SPHERICAL_MC_CACHE` to an empty directory first so that the guide build of each input is timed once; later cases on the same input read the cached guide. [Measurement script](bin/speed.py) · [Recorded rows](runs/speed.csv)
+
+```sh
+export SPHERICAL_MC_CACHE="$PWD/work/speed-cache"
+LABEL="describe the machine"
+GPU=metal  # or cuda
+T=10       # LLVM threads for the multithreaded row
+speed() {
+    python bin/speed.py measure --label "$LABEL" --reps 12 --out work/speed.csv "$@"
+}
+speed --case C1 --tree examples/layers --wl 0 --albedo 0.3 --sza 102 --estimator guided-5pass \
+  --paths numpy=131072,llvm:1=1048576,llvm:$T=8388608,$GPU=67108864 --numpy-batch 4000
+speed --case C2 --tree examples/layers --wl 0 --albedo 0.3 --sza 96 --estimator unguided \
+  --paths numpy=1048576,llvm:1=2097152,llvm:$T=8388608,$GPU=67108864 --numpy-batch 65536
+speed --case C3 --tree "$STATE_A" --wl 12 --albedo 0.3762377272 --sza 105 --estimator guided-5pass \
+  --paths numpy=65536,llvm:1=524288,llvm:$T=2097152,$GPU=16777216 --numpy-batch 16384
+speed --case C4 --tree "$STATE_A" --wl 12 --albedo 0.3762377272 --sza 108 --estimator guided-5pass \
+  --paths numpy=65536,llvm:1=524288,llvm:$T=2097152,$GPU=16777216 --numpy-batch 4000
+python bin/speed.py summarize work/speed.csv
+```
+
+These are the settings of the Apple silicon rows.
+The path counts and NumPy batch sizes of the other machine are in its rows of [runs/speed.csv](runs/speed.csv) (`paths`, `call` and `plan` columns).
+The NumPy batch for each case and machine was the fastest of 4,000, 16,384 and 65,536 paths per call in a short pilot run.
+`python bin/speed.py summarize runs/speed.csv` prints the published tables from the recorded rows.
+Cases C3 and C4 need the state A tree checked against its [manifest](runs/inputs/state_A.sha256), as described under [Inputs for fresh transport](#inputs-for-fresh-transport).

@@ -54,7 +54,7 @@ jobs:
       VECLIB_MAXIMUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
       GMC_REQUIRE_DRJIT: "1"
-      DRJIT_MIN_TESTS: "89"
+      DRJIT_MIN_TESTS: "90"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

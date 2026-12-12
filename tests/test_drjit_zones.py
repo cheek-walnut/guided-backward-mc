@@ -201,6 +201,8 @@ def test_event_ticket_counts(B):
 
 
 def test_grazing_event_support(B, opt):
+    """Double the density so the last stratum needs its reserved ticket."""
+    opt = replace(opt, ext=2 * opt.ext, sca=2 * opt.sca)
     h = 2.
     mu = -np.sqrt(h * (2 * opt.radius + h)) / (opt.radius + h) + 1e-6
     ray = Ray(Atmosphere(B, opt), B.Array3f(0, 0, 1), B.Float(h),
@@ -217,10 +219,10 @@ def test_grazing_event_support(B, opt):
     tau_ref, _ = ref.partial(*ref.cumulative(opt.ext), edges)
     weights = np.exp(-tau_ref[0, :-1]) * -np.expm1(-np.diff(tau_ref[0]))
     np.testing.assert_allclose(p, weights / weights.sum(), rtol=.005)
-    assert 0 < p[-1] * TICKS < 8
+    assert 0 < p[-1] * TICKS < .5
     j, numerator = choose(B, cdf, B.UInt(0), 17, B.UInt(TICKS - 1))
     assert j[0] == 15
-    assert abs(numerator[0] - p[-1] * TICKS) <= 2
+    assert numerator[0] == 1
     print('grazing last physical mass, proposal', p[-1], numerator[0] / TICKS)
 
 

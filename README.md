@@ -74,6 +74,7 @@ Dr.Jit searches the standard locations for libLLVM, or you can set `DRJIT_LIBLLV
 Use `'cuda'` for an NVIDIA GPU with the NVIDIA driver, or `'metal'` for an Apple GPU on macOS.
 CI runs the zones tests on LLVM with CPython 3.12 on ubuntu-24.04 (x86-64) and macos-15 (arm64).
 CUDA and Metal are outside CI coverage; the example below printed the same values on LLVM, CUDA and Metal before release.
+On two test machines the tracer sampled paths 4–29 times as fast as one NumPy worker on one CPU thread, 20–350 times on 10 or 22 threads and 250–4,900 times on the GPU, depending on the case. [Speedups, intervals and conditions](PERFORMANCE.md)
 
 ```python
 import numpy as np

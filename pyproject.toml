@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "spherical-backward-mc"
-version = "0.3.0"
+version = "0.3.1"
 description = "Backward Monte Carlo reference for spherical twilight radiance"
 readme = "README.md"
 license = "MIT"
@@ -23,7 +23,7 @@ reproducible = true
 [tool.hatch.build.targets.sdist]
 include = [
     "/.github/workflows/test.yml", "/.gitignore", "/CITATION.cff", "/CHANGELOG.md",
-    "/DATA_RIGHTS.md", "/LICENSE", "/LIMITATIONS.md", "/METHOD.md", "/README.md", "/REPRODUCE.md",
+    "/DATA_RIGHTS.md", "/LICENSE", "/LIMITATIONS.md", "/METHOD.md", "/PERFORMANCE.md", "/README.md", "/REPRODUCE.md",
     "/gmc/*.py", "/gmc_drjit/**/*.py", "/historical/*.py", "/bin/*.py", "/tests/*.py",
     "/runs/*.csv", "/runs/*.json", "/runs/inputs/*.sha256", "/examples/layers/**/*.dat", "/examples/layers/**/*.cdl",
     "/docs/figures/*.png",

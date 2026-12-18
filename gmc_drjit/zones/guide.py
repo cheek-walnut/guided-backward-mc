@@ -123,12 +123,13 @@ class Guide:
         mass = read(self.total, k) * phase.physical(lane(frac, i), dr.clip(mu, -1., 1.))
         return row_cdf(self.B, mass, mass > 0, 12)
 
-    def cell_density(self, node, i, sectors, ie, ia, negative):
+    def cell_density(self, node, sector_count, ie, ia, negative):
+        """Density per steradian of a cell. sector_count gives the tickets of its sector."""
         half = self.na // 2
         band = self.B.UInt(ie >= self.bands[0]) + self.B.UInt(ie >= self.bands[1])
         group = 2 * band + ia // half
         sector = group + dr.select(negative, 6, 0)
-        p = self.B.Float(count_at(sectors, i * 12, sector)) * (1 / TICKS)
+        p = self.B.Float(sector_count(sector)) * (1 / TICKS)
         inner = (ie - read(self.row, group)) * half + ia % half
         start = node * (self.ne * self.na) + read(self.start, group)
         pc = self.B.Float(count_at(self.within, start, inner)) * (1 / TICKS)
@@ -148,14 +149,11 @@ class Guide:
         sy, sx = dr.sincos(dr.select(negative, -az, az))
         return dr.normalize(s * up + st * (sx * ex + sy * ey))
 
-    def direction(self, phase, h, up, axis, sun, frac, alpha, rng, size, off):
-        i = dr.arange(self.B.UInt, size)
-        ex, ey = tangent_frame(up, sun)
-        node = self.node(h, up, sun)
-        sectors = self.sectors(phase, node, up, ex, ey, axis, frac, size)
-        share_ticks = dr.select((read(sectors, i * 12 + 11) > 0) & ~off,
-                                boundary(self.B, self.B.Float(alpha)), TICKS)
-        sector, _ = choose(self.B, sectors, 12 * i, 12, rng.ticket())
+    def _mixture(self, phase, node, up, ex, ey, axis, frac, rng, share_ticks, sector, sector_count):
+        """Draw a cell of the chosen sector and a phase-function direction, then pick one of the two.
+
+        Both branches draw all their random numbers, and the density covers both.
+        """
         group = sector % 6
         offset = node * (self.ne * self.na) + read(self.start, group)
         last = read(self.count, group) - 1
@@ -171,11 +169,22 @@ class Guide:
         lookup = self.cell(up, ex, ey, dp)
         cell = (dr.select(from_phase, found, picked)
                 for found, picked in zip(lookup, (ie, ia, negative)))
-        qg = self.cell_density(node, i, sectors, *cell)
+        qg = self.cell_density(node, sector_count, *cell)
         qp = dr.select(from_phase, qp_sample, phase.density(frac, dr.clip(dr.dot(dg, axis), -1., 1.)))
         d = dr.select(from_phase, dp, dg)
         share = self.B.Float(share_ticks) * (1 / TICKS)
         return d, share * qp + (1 - share) * qg
+
+    def direction(self, phase, h, up, axis, sun, frac, alpha, rng, size, off):
+        i = dr.arange(self.B.UInt, size)
+        ex, ey = tangent_frame(up, sun)
+        node = self.node(h, up, sun)
+        sectors = self.sectors(phase, node, up, ex, ey, axis, frac, size)
+        share_ticks = dr.select((read(sectors, i * 12 + 11) > 0) & ~off,
+                                boundary(self.B, self.B.Float(alpha)), TICKS)
+        sector, _ = choose(self.B, sectors, 12 * i, 12, rng.ticket())
+        return self._mixture(phase, node, up, ex, ey, axis, frac, rng, share_ticks, sector,
+                             lambda k: count_at(sectors, i * 12, k))
 
     def sectors_lane(self, phase, node, up, ex, ey, axis, frac):
         local = self.B.Array3f(dr.dot(axis, ex), dr.dot(axis, ey), dr.dot(axis, up))
@@ -193,18 +202,6 @@ class Guide:
         masses = pos_masses + neg_masses
         return row_cdf_lane(self.B, masses, [m > 0 for m in masses])
 
-    def cell_density_lane(self, node, sectors_cdf, ie, ia, negative):
-        half = self.na // 2
-        band = self.B.UInt(ie >= self.bands[0]) + self.B.UInt(ie >= self.bands[1])
-        group = 2 * band + ia // half
-        sector = group + dr.select(negative, 6, 0)
-        p = self.B.Float(count_at_lane(self.B, sectors_cdf, sector)) * (1 / TICKS)
-        inner = (ie - read(self.row, group)) * half + ia % half
-        start = node * (self.ne * self.na) + read(self.start, group)
-        pc = self.B.Float(count_at(self.within, start, inner)) * (1 / TICKS)
-        omega = (math.pi / self.na) * (read(self.sin_edges, ie + 1) - read(self.sin_edges, ie))
-        return p * pc / omega
-
     def direction_lane(self, phase, h, up, axis, sun, frac, alpha, rng, off):
         ex, ey = tangent_frame(up, sun)
         node = self.node(h, up, sun)
@@ -212,23 +209,5 @@ class Guide:
         share_ticks = dr.select((sectors[11] > 0) & ~off,
                                 boundary(self.B, self.B.Float(alpha)), TICKS)
         sector, _ = choose_lane(self.B, sectors, rng.ticket())
-        group = sector % 6
-        offset = node * (self.ne * self.na) + read(self.start, group)
-        last = read(self.count, group) - 1
-        ticket = rng.ticket()
-        inner = first(self.B.UInt, self.max_count - 1, lambda k:
-                      (k < last) & (read(self.within, offset + dr.minimum(k, last)) <= ticket))
-        half = self.na // 2
-        ie, ia = read(self.row, group) + inner // half, (group % 2) * half + inner % half
-        negative = sector >= 6
-        dg = self.in_cell(up, ex, ey, ie, ia, negative, rng.next_float32(), rng.next_float32())
-        dp, qp_sample = phase.sample(frac, axis, rng)
-        from_phase = rng.ticket() < share_ticks
-        lookup = self.cell(up, ex, ey, dp)
-        cell = (dr.select(from_phase, found, picked)
-                for found, picked in zip(lookup, (ie, ia, negative)))
-        qg = self.cell_density_lane(node, sectors, *cell)
-        qp = dr.select(from_phase, qp_sample, phase.density(frac, dr.clip(dr.dot(dg, axis), -1., 1.)))
-        d = dr.select(from_phase, dp, dg)
-        share = self.B.Float(share_ticks) * (1 / TICKS)
-        return d, share * qp + (1 - share) * qg
+        return self._mixture(phase, node, up, ex, ey, axis, frac, rng, share_ticks, sector,
+                             lambda k: count_at_lane(self.B, sectors, k))

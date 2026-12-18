@@ -30,6 +30,8 @@ class Guide:
         # Sector sums and guide masses add and scale table values in float32. Keep them far below its limit.
         if not all(np.isfinite(t).all() and np.abs(t).max(initial=0.) <= GUIDE_LIMIT for t in (g.L, g.C)):
             raise ValueError(f'E_DRJIT_GUIDE: radiance and moment tables must be finite with magnitude <= {GUIDE_LIMIT:g}')
+        if np.any(g.L < 0):  # a decreasing cell CDF would wrap the integer ticket counts
+            raise ValueError('E_DRJIT_GUIDE: radiance must be nonnegative')
         self.B = B
         self.ne, self.na = g.ne, N_AZ
         self.heights = B.Float(H_NODES)

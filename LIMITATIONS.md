@@ -64,7 +64,7 @@ The `Tracer` constructor raises `ValueError` with the following prefixes for uns
 |---|---|
 | `E_DRJIT_CONFIG` | `mode='point'`, an odd `nodes` value or one below two, or a supplied `shells` object that is not a `Shells` built from `opt.z` and `opt.radius`. |
 | `E_ZONES_UNSUPPORTED` | `stokes=True`, `components=4`, `aerosol_direct=True`, or an aerosol scattering matrix in `opt.aer_matrix`. |
-| `E_DRJIT_GUIDE` | A guide in a nonlocal frame, on a different grid from the zones tracer, or with a table entry that is not finite or exceeds 1e30 in magnitude. |
+| `E_DRJIT_GUIDE` | A guide in a nonlocal frame, with tables of another shape than the zones grid, with a negative radiance, or with a table entry that is not finite or exceeds 1e30 in magnitude. |
 | `E_DRJIT_PROBABILITY` | A mixture probability, survival probability or reference scale outside its allowed range, or one that rounds to zero or infinity in float32, or a floor that is not finite in float32. |
 | `E_DRJIT_BACKEND` | A backend other than `'llvm'`, `'cuda'` or `'metal'`, or one that Dr.Jit cannot load on this machine. |
 | `E_DRJIT_PHASE_GRID` | Phase-function cosines `opt.mu` that are no longer strictly increasing after rounding to float32. |

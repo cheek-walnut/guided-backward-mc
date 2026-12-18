@@ -587,7 +587,7 @@ def test_zero_paths(B, opt, loop):
     assert scores.shape == (0, 6) and scores.dtype == np.float32 and stats['segments'] == 0
 
 
-@pytest.mark.parametrize('invalid', ['type', 'frame', 'L', 'C', 'ne', 'overflow', 'large L', 'large C'])
+@pytest.mark.parametrize('invalid', ['type', 'frame', 'L', 'C', 'ne', 'overflow', 'large L', 'large C', 'negative L'])
 def test_guide_grid_rejected(B, opt, guide, invalid):
     g = copy(guide)
     if invalid == 'type':
@@ -603,6 +603,9 @@ def test_guide_grid_rejected(B, opt, guide, invalid):
         g.C[..., 0] = 1e100  # finite in float64, infinite in float32
     elif invalid == 'large L':
         g.L = np.full_like(g.L, 3e38)  # finite in float32, but sector sums overflow
+    elif invalid == 'negative L':
+        g.L = g.L.copy()
+        g.L[0, 0, 0, 0] *= -1
     elif invalid == 'large C':
         g.C = g.C.copy()
         g.C[..., 0], g.C[..., 3] = 1e38, 2e38

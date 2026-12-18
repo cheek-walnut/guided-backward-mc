@@ -2,18 +2,18 @@
 import drjit as dr
 import numpy as np
 
+from gmc.estimator import ORDERS
 
-def accumulate_scores(ng_s, na_s, vol, gnd, s0, s1, s2, s3, s4, s5):
-    vcol = dr.select(ng_s > 0, dr.select(na_s + 1 >= 3, 5, 4), dr.minimum(na_s + 1, 3))
-    gcol = dr.select(na_s >= 3, 5, 4)
-    return (
-        s0 + (vol + gnd),
-        s1 + (dr.select(vcol == 1, vol, 0.) + dr.select(gcol == 1, gnd, 0.)),
-        s2 + (dr.select(vcol == 2, vol, 0.) + dr.select(gcol == 2, gnd, 0.)),
-        s3 + (dr.select(vcol == 3, vol, 0.) + dr.select(gcol == 3, gnd, 0.)),
-        s4 + (dr.select(vcol == 4, vol, 0.) + dr.select(gcol == 4, gnd, 0.)),
-        s5 + (dr.select(vcol == 5, vol, 0.) + dr.select(gcol == 5, gnd, 0.)),
-    )
+
+def order_values(ng, na, vol, gnd):
+    """Split the direct scores of one segment over the columns of gmc.estimator.ORDERS."""
+    vcol = dr.select(ng > 0, dr.select(na + 1 >= 3, 5, 4), dr.minimum(na + 1, 3))
+    gcol = dr.select(na >= 3, 5, 4)
+    return (vol + gnd, *(dr.select(vcol == j, vol, 0.) + dr.select(gcol == j, gnd, 0.) for j in range(1, len(ORDERS))))
+
+
+def accumulate_scores(ng, na, vol, gnd, *scores):
+    return tuple(s + value for s, value in zip(scores, order_values(ng, na, vol, gnd), strict=True))
 
 
 def check_assignment(visits, count, *, ctr=None, n_lanes=None, written_ids=None, offset=0):

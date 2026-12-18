@@ -3,7 +3,7 @@ import drjit as dr
 import numpy as np
 
 from gmc.estimator import ORDERS
-from .bookkeeping import accumulate_scores, check_assignment, finish_scores
+from .bookkeeping import accumulate_scores, check_assignment, finish_scores, order_values
 from .geometry import lane, read
 from .segment import segment, segment_lane
 
@@ -24,11 +24,7 @@ def wavefront(tracer, up, h, d, ref, floor, count, seed, offset):
         segments += dr.width(idx)
         vol, gnd, ground, state, keep = segment(tracer, idx + offset, up, h, d, row, na, seed,
                                                        dr.opaque(B.UInt, depth), lane(ref, idx), lane(floor, idx))
-        vcol = dr.select(ng > 0, dr.select(na + 1 >= 3, 5, 4), dr.minimum(na + 1, 3))
-        gcol = dr.select(na >= 3, 5, 4)
-        values = [vol + gnd] + [dr.select(vcol == j, vol, 0.) + dr.select(gcol == j, gnd, 0.)
-                                for j in range(1, len(ORDERS))]
-        for score, value in zip(scores, values):
+        for score, value in zip(scores, order_values(ng, na, vol, gnd)):
             dr.scatter(score, read(score, idx) + value, idx)
         selected = dr.compress(keep)
         if not dr.width(selected):

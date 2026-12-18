@@ -27,7 +27,8 @@ finite values, then prints two Markdown tables per label and case. The first giv
 - paths per wall second, pooled over replicates
 - speedup against numpy, as the ratio of pooled throughputs
 - per-path variance ratio, as the pooled relative variance of the total score divided by that of numpy
-  (the underlying ratio is one apart from the tracer's float32 rounding, since both run the same estimator)
+  (without a guide the underlying ratio is one apart from rounding; a guide is sampled in two stages by the
+  tracer, which changes the variance but not the mean)
 - equal-precision speedup: the speedup divided by the variance ratio, i.e. the ratio of times to reach the
   same relative standard error
 - z score of the pooled mean against numpy
@@ -258,7 +259,10 @@ def summarize(args):
     rows = []
     for path in args.files:
         with open(path, newline='') as stream:
-            rows += list(csv.DictReader(stream))
+            read = list(csv.DictReader(stream))
+        if not read:
+            raise ValueError(f'E_SUMMARY_ROWS: {path} holds no rows')
+        rows += read
     rng = np.random.default_rng(args.seed)
     groups = {}
     for r in rows:

@@ -80,7 +80,7 @@ def test_summarize_screens_unstable_and_disagreeing_means(tmp_path):
 
 
 def test_summarize_rejects_incomplete_rows(tmp_path):
-    """A missing, repeated or extra replicate, a missing backend, mixed settings or path counts and a single replicate
+    """An interrupted file without rows, a missing, repeated or extra replicate, a missing backend, mixed settings or path counts and a single replicate
     end with status 2."""
     rows = paired_rows()
     numpy_only = [x for x in rows if x['backend'] == 'numpy']
@@ -88,7 +88,7 @@ def test_summarize_rejects_incomplete_rows(tmp_path):
     resized = [dict(row, paths=200) if row['rep'] == 3 and row['backend'] == 'numpy' else row for row in rows]
     single = [row for row in rows if row['rep'] == 0]
     reseeded = [dict(row, seed=2) if row['rep'] == 3 else row for row in rows]
-    for broken, reps in ((rows[:-1], 4), (rows + rows[-1:], 4), (rows, 5), (numpy_only, 4), (mixed, 4),
+    for broken, reps in (([], 4), (rows[:-1], 4), (rows + rows[-1:], 4), (rows, 5), (numpy_only, 4), (mixed, 4),
                          (resized, 4), (single, 1), (reseeded, 4)):
         path = tmp_path / 'speed.csv'
         write_rows(path, broken, reps)

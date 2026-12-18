@@ -2,6 +2,7 @@
 import copy
 import importlib
 import math
+import operator
 
 import drjit as dr
 import numpy as np
@@ -390,7 +391,8 @@ class Tracer:
         if not dr.all(dr.isfinite(floor)):
             raise ValueError('E_FLOOR: expected a finite per-path roulette floor')
         widths = [dr.width(a) for a in (up, h, d, ref, floor)]
-        count = max(widths) if count is None else count
+        # NumPy integers would wrap in the range checks below; operator.index also refuses fractional counts.
+        count, offset = operator.index(max(widths) if count is None else count), operator.index(offset)
         if count < 0 or count >= (1 << 31):
             raise ValueError(f'E_COUNT: expected 0 <= count < 2^31, got {count}')
         if not isinstance(seed, (int, np.integer)) or not 0 <= seed < (1 << 64):

@@ -628,5 +628,9 @@ def test_path_id_range_guard(B, opt):
     for offset, count in ((2**32, 1), (2**32 - 1, 2), (2**32 - 5, 2**31 - 1), (-1, 1)):
         with pytest.raises(ValueError, match='E_ZONES_COUNT'):
             run(offset, count)
+    with pytest.raises(ValueError, match='E_ZONES_COUNT'):
+        run(np.uint32(2**32 - 1), 2)  # a uint32 sum would wrap to 1
+    with pytest.raises(TypeError):
+        run(.5, 2)
     scores, _ = run(2**32 - 1, 1)  # the last UInt32 path id is still allowed
     assert scores.shape[0] == 1

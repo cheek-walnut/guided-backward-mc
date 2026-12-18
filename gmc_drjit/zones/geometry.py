@@ -85,6 +85,13 @@ class Atmosphere:
         ground = (b < 0) & (disc > 0)
         return dr.maximum(dr.select(ground, near, far), 0.), ground
 
+    def _solar_shell(self, h, b, length, inner_near, inner_far, tau, z, ext):
+        """Add the two pieces of a shell outside the crossings of its lower boundary. z is its upper boundary."""
+        lo, hi, _ = roots(h, b, z, self.radius)
+        lo, hi = dr.clip(lo, 0., length), dr.clip(hi, 0., length)
+        ds = dr.maximum(inner_near - lo, 0.) + dr.maximum(hi - inner_far, 0.)
+        return lo, hi, dr.fma(ds, ext, tau)
+
     def sunlight(self, up, h, sun):
         """Sum the optical column of the solar ray, one shell pair at a time."""
         b = (self.radius + h) * dr.dot(up, sun)
@@ -94,10 +101,8 @@ class Atmosphere:
         near, far = dr.clip(near, 0., length), dr.clip(far, 0., length)
 
         def step(i, inner_near, inner_far, tau):
-            lo, hi, _ = roots(h, b, read(self.z, i + 1), self.radius)
-            lo, hi = dr.clip(lo, 0., length), dr.clip(hi, 0., length)
-            ds = dr.maximum(inner_near - lo, 0.) + dr.maximum(hi - inner_far, 0.)
-            return i + 1, lo, hi, dr.fma(ds, read(self.ext, i), tau)
+            return i + 1, *self._solar_shell(h, b, length, inner_near, inner_far, tau,
+                                             read(self.z, i + 1), read(self.ext, i))
 
         _, _, _, tau = dr.while_loop(
             (self.B.UInt(0), near, far, self.B.Float(0)),
@@ -105,10 +110,8 @@ class Atmosphere:
             mode='symbolic', label='solar shell column')
         return dr.select(shadow, 0., dr.exp(-tau))
 
-    def sunlight_lane(self, up, h, sun, active=None, skip_zero_shells=True):
+    def sunlight_lane(self, up, h, sun, active=None):
         """Per-lane solar column transmittance skipping zero-contribution lower shells."""
-        if not skip_zero_shells:
-            return self.sunlight(up, h, sun)
         b = (self.radius + h) * dr.dot(up, sun)
         length, ground = self.bounds(h, b)
         near0, far0, surface_disc = roots(h, b, self.bottom, self.radius)
@@ -127,20 +130,15 @@ class Atmosphere:
         near = dr.select(start == 0, dr.clip(near0, 0., length), t_tan)
         far = dr.select(start == 0, dr.clip(far0, 0., length), t_tan)
 
-        def accumulate(inner_near, inner_far, tau, z, ext):
-            lo, hi, _ = roots(h, b, z, self.radius)
-            lo, hi = dr.clip(lo, 0., length), dr.clip(hi, 0., length)
-            ds = dr.maximum(inner_near - lo, 0.) + dr.maximum(hi - inner_far, 0.)
-            return lo, hi, dr.fma(ds, ext, tau)
-
         def step(i, inner_near, inner_far, tau):
             if self.solar_packets is None:
-                return i + 1, *accumulate(inner_near, inner_far, tau, read(self.z, i + 1), read(self.ext, i))
+                return i + 1, *self._solar_shell(h, b, length, inner_near, inner_far, tau,
+                                                 read(self.z, i + 1), read(self.ext, i))
             zs, exts = (dr.gather(self.B.Array4f, table, i) for table in self.solar_packets)
             # Keep the scalar FMA order. Past the top, padding repeats the
             # last edge with zero extinction.
             for z, ext in zip(zs, exts, strict=True):
-                inner_near, inner_far, tau = accumulate(inner_near, inner_far, tau, z, ext)
+                inner_near, inner_far, tau = self._solar_shell(h, b, length, inner_near, inner_far, tau, z, ext)
             return i + 4, inner_near, inner_far, tau
 
         _, _, _, tau = dr.while_loop(

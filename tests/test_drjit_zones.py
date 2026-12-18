@@ -545,6 +545,14 @@ def test_unsupported_settings_rejected(B, opt, field, value):
         Tracer(cfg)
 
 
+def test_edited_coefficients_are_checked(B, opt):
+    own = replace(opt, ext=opt.ext.copy())
+    cfg = estimator.Config(own, *line_of_sight(own, 96))
+    own.ext[:] = 0.
+    with pytest.raises(ValueError, match='E_OPTICS'):
+        Tracer(cfg)
+
+
 def test_shells_must_match_optics(B, opt):
     cfg = estimator.Config(opt, *line_of_sight(opt, 96))
     for shells in (Shells(opt.z * 2, opt.radius), Shells(opt.z, opt.radius + 1)):

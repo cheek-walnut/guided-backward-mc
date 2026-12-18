@@ -10,6 +10,7 @@ import numpy as np
 from gmc.estimator import ORDERS
 from gmc.geometry import Shells
 from gmc.guide import Guide as SphericalGuide
+from gmc.optics import validate_coefficients
 from .geometry import Atmosphere, LaneRay, Ray, below, first, lane, move, read
 from .guide import Guide
 from .phase import FOUR_PI, Phase, rotate
@@ -97,6 +98,7 @@ class Tracer:
         # Keep a deep copy (optics and guide included): the checks below and the uploaded tables describe these
         # settings, so later changes to the caller's objects must not reach run().
         cfg = copy.deepcopy(cfg)
+        validate_coefficients(cfg.opt)  # the arrays may have changed since Optics checked them
         if (cfg.mode != 'segment' or cfg.nodes < 2 or cfg.nodes % 2 or
                 cfg.shells is not None and type(cfg.shells) is not Shells):
             raise ValueError('E_DRJIT_CONFIG: spherical segment scoring with even strata required')

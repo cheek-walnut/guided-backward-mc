@@ -179,18 +179,13 @@ def segment(tracer, idx, up, h, d, row, na, seed, depth, ref=None, floor=None):
     return volume_score, ground_score, ground, state, keep
 
 
-def segment_lane(tracer, path_id, up, h, d, row, na, seed, depth, ref=None, floor=None,
-                 *, skip_zero_shells=True):
-    cfg, B, atm, phase, guide = tracer.cfg, tracer.B, tracer.atm, tracer.phase, tracer.guide
-    n, half, sun = cfg.nodes, cfg.nodes // 2, tracer.sun
-    rng = Stream(B, seed, path_id, depth)
-    ray = LaneRay(atm, up, h, d, skip_empty_prefix=tracer.skip_empty_prefix)
-    total_tau, total_mass = ray.totals()
-    by_mass = ray.invert_masses(total_mass, half, stream_masses=tracer.stream_masses)
-    inv_half = B.Float(1.0) / half
-    by_length = tuple(ray.length * ((B.Float(j) + 1) * inv_half) for j in range(half))
-    edges = merge_cuts_lane(B, by_length, by_mass)
+def lane_strata(tracer, ray, edges, path_id, up, h, d, row, seed, depth, skip_zero_shells):
+    """Visit the strata in order with one shell cursor.
 
+    Returns the direct score of the segment and, per stratum, the analogue event mass and the guide mass.
+    """
+    cfg, B, atm, phase, guide, sun = tracer.cfg, tracer.B, tracer.atm, tracer.phase, tracer.guide, tracer.sun
+    n = cfg.nodes
     use_vec4 = n in (4, 8, 12, 16)
     init_vol = tuple(B.Float(0) for _ in range(4 if use_vec4 else n))
     init_analog = tuple(B.Float(0) for _ in range(n))
@@ -258,22 +253,16 @@ def segment_lane(tracer, path_id, up, h, d, row, na, seed, depth, ref=None, floo
     analog_vals = regs_out[nv:nv + n]
     g_vals = regs_out[nv + n:]
     volume_score = (vol_out[0] + vol_out[1]) + (vol_out[2] + vol_out[3]) if use_vec4 else lane_block_sum(vol_out)
+    return volume_score, analog_vals, g_vals
 
-    end_up, end_h = move(up, h, d, ray.length, atm.radius)
-    end_h = dr.select(ray.ground, atm.bottom, end_h)
-    trans = dr.exp(-total_tau)
-    ground_mass = dr.select(ray.ground, trans, 0.)
-    ground_kernel = ground_mass * cfg.opt.albedo
-    mu_sun = dr.maximum(dr.dot(end_up, sun), 0.)
-    sun_g = (atm.sunlight_lane(end_up, end_h, sun, active=(ground_kernel > 0.) & (mu_sun > 0.))
-             if skip_zero_shells else atm.sunlight(end_up, end_h, sun))
-    ground_score = row.x * ground_kernel * mu_sun * sun_g / math.pi
 
+def lane_event_cdf(tracer, analog_vals, g_vals, ground_mass, ground_kernel, end_up, end_h, d, off):
+    """Ticket bounds of the continuation events: one per stratum, then the ground."""
+    cfg, B, guide, sun = tracer.cfg, tracer.B, tracer.guide, tracer.sun
     norm = lane_block_sum(analog_vals) + ground_mass
     inv = dr.rcp(dr.select(norm > 0, norm, 1.))
     ps = [a * inv for a in analog_vals]
     pg = ground_mass * inv
-    off = na >= cfg.guide_orders if cfg.guide_orders is not None else B.Bool(False)
     if guide is not None:
         _, mean = guide.source(end_h, end_up, d, sun)
         gg = ground_kernel * mean
@@ -287,7 +276,36 @@ def segment_lane(tracer, path_id, up, h, d, row, na, seed, depth, ref=None, floo
     masses = [*ps, pg]
     physicals = [*analog_vals, ground_mass]
     supports = [(phys > 0) | (m > 0) for phys, m in zip(physicals, masses)]
-    cdf = row_cdf_lane(B, masses, supports)
+    return row_cdf_lane(B, masses, supports)
+
+
+def segment_lane(tracer, path_id, up, h, d, row, na, seed, depth, ref=None, floor=None,
+                 *, skip_zero_shells=True):
+    cfg, B, atm, phase, guide = tracer.cfg, tracer.B, tracer.atm, tracer.phase, tracer.guide
+    n, half, sun = cfg.nodes, cfg.nodes // 2, tracer.sun
+    rng = Stream(B, seed, path_id, depth)
+    ray = LaneRay(atm, up, h, d, skip_empty_prefix=tracer.skip_empty_prefix)
+    total_tau, total_mass = ray.totals()
+    by_mass = ray.invert_masses(total_mass, half, stream_masses=tracer.stream_masses)
+    inv_half = B.Float(1.0) / half
+    by_length = tuple(ray.length * ((B.Float(j) + 1) * inv_half) for j in range(half))
+    edges = merge_cuts_lane(B, by_length, by_mass)
+
+    volume_score, analog_vals, g_vals = lane_strata(
+        tracer, ray, edges, path_id, up, h, d, row, seed, depth, skip_zero_shells)
+
+    end_up, end_h = move(up, h, d, ray.length, atm.radius)
+    end_h = dr.select(ray.ground, atm.bottom, end_h)
+    trans = dr.exp(-total_tau)
+    ground_mass = dr.select(ray.ground, trans, 0.)
+    ground_kernel = ground_mass * cfg.opt.albedo
+    mu_sun = dr.maximum(dr.dot(end_up, sun), 0.)
+    sun_g = (atm.sunlight_lane(end_up, end_h, sun, active=(ground_kernel > 0.) & (mu_sun > 0.))
+             if skip_zero_shells else atm.sunlight(end_up, end_h, sun))
+    ground_score = row.x * ground_kernel * mu_sun * sun_g / math.pi
+
+    off = na >= cfg.guide_orders if cfg.guide_orders is not None else B.Bool(False)
+    cdf = lane_event_cdf(tracer, analog_vals, g_vals, ground_mass, ground_kernel, end_up, end_h, d, off)
     picked, count = choose_lane(B, cdf, rng.ticket())
     ground = picked == n
     cell_idx = dr.minimum(picked, n - 1)

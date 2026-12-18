@@ -187,3 +187,13 @@ def test_run_does_not_tie_settings_to_the_first_optics(opt):
     fresh, _ = estimator.run(estimator.Config(taller, *view, ref=0.25), 64, np.random.default_rng(5))
     np.testing.assert_array_equal(reused, fresh)
     assert cfg.shells is None
+
+
+@pytest.mark.parametrize('shift', [0.5, -0.5])
+@pytest.mark.parametrize('mode', ['segment', 'point'])
+def test_height_datum_does_not_matter(opt, shift, mode):
+    """Moving the height origin while every shell keeps its radius must not change a score."""
+    moved = replace(opt, z=opt.z + shift, radius=opt.radius - shift)
+    scores = [estimator.run(estimator.Config(o, *line_of_sight(o, 93, z_obs=z_obs), ref=0.25, mode=mode), 2000,
+                            np.random.default_rng(3))[0] for o, z_obs in ((opt, 0.1), (moved, 0.1 + shift))]
+    np.testing.assert_allclose(*scores, rtol=1e-6)

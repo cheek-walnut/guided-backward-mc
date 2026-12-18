@@ -211,7 +211,7 @@ def advance(cfg, paths, rng, score, stats):
     if cfg.mode == 'segment':
         layer = np.minimum(sh.layer[k], sh.n - 1)
         pos = x[:, None, :] + (t - ray.t0[:, None])[..., None] * d[:, None, :]
-        ts = sun_transmittance(sh, opt.ext, pos, sun, lit(pos, sun, opt.radius))
+        ts = sun_transmittance(sh, opt.ext, pos, sun, lit(pos, sun, sh.rho[0]))
         has = ts.any(1)
         if has.any():
             r, c = np.nonzero(ts[has] > 0)
@@ -250,7 +250,7 @@ def advance(cfg, paths, rng, score, stats):
     if cfg.mode == 'point':
         pv = ~to_ground
         if pv.any():
-            ts = sun_transmittance(sh, opt.ext, x_new, sun, pv & lit(x_new, sun, opt.radius))
+            ts = sun_transmittance(sh, opt.ext, x_new, sun, pv & lit(x_new, sun, sh.rho[0]))
             incoming = np.broadcast_to(-sun, (n, 3))
             factor = scatter_weight * ts
             val = _solar_score(a, opt, frac, incoming, -d, factor)

@@ -34,7 +34,7 @@ The comparison reverses the MC sign to match SMART-G, so it tests the magnitude 
 Guiding with the aerosol matrix and four-component transport, other wavelengths, the 120 km sensor and E3 solar zenith angles of 30°, 87°, 90° and 99° remain untested.
 The model omits refraction.
 These comparisons cover straight rays, spherical layers, a collimated Sun and a Lambertian surface.
-Level heights are measured from the sphere of the given radius, and every tree used here starts at 0 km. The solar shadow uses that sphere, so a tree whose lowest level lies above 0 km is outside this scope.
+Level heights are measured from the sphere of the given radius, and the lowest level is the ground surface, which also casts the solar shadow. Every archived comparison starts at 0 km. The guide tables start at 0 km too; below that height they repeat their lowest row, which affects only the sampling efficiency.
 Clouds, non-spherical geometry and anisotropic reflection are outside their scope. [Estimator and phase matrices](METHOD.md) · [Geometry](gmc/geometry.py)
 
 ## External comparisons and sampling uncertainty

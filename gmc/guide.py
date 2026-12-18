@@ -57,7 +57,7 @@ def strata(ray, cum_s, c_s, n):
 
 
 def lit(pos, sun, radius):
-    """False inside the geometric shadow cylinder of the Earth."""
+    """False inside the geometric shadow cylinder of the Earth, whose surface is the lowest level."""
     along = pos @ sun
     return (along >= 0) | (np.einsum('...j,...j->...', pos, pos) - along * along > radius * radius)
 
@@ -192,7 +192,7 @@ class Guide:
         tau, k = ray.partial(cum_e, c_e, t)
         layer = np.minimum(sh.layer[k], sh.n - 1)
         pos = x[:, None, :] + (t - ray.t0[:, None])[..., None] * d[:, None, :]
-        ts = sun_transmittance(sh, opt.ext, pos, sun, lit(pos, sun, opt.radius))
+        ts = sun_transmittance(sh, opt.ext, pos, sun, lit(pos, sun, sh.rho[0]))
         mu = np.broadcast_to((d @ sun)[:, None], t.shape)
         j1 = phase.p11(opt, frac_layer[layer], mu) / phase.FOUR_PI * ts
         jm, _ = self.source(pos, np.broadcast_to(d[:, None, :], pos.shape), sun)

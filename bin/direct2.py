@@ -77,7 +77,7 @@ def main():
         for s in range(0, m, 3000):
             sl = slice(s, s + 3000)
             pos, w2, layer2 = quadrature_nodes(sh, opt, np.broadcast_to(p1[i], (len(d1[sl]), 3)), d1[sl], args.second_nodes)
-            ts = sun_transmittance(sh, opt.ext, pos, sun, lit(pos, sun, opt.radius))
+            ts = sun_transmittance(sh, opt.ext, pos, sun, lit(pos, sun, sh.rho[0]))
             r, c = np.nonzero(ts > 0)
             if len(r):
                 z = phase.row_times_mueller(a1[sl][r], opt, frac_layer[layer2[r, c]], np.broadcast_to(-sun, (len(r), 3)), -d1[sl][r])

@@ -17,12 +17,13 @@ from gmc import estimator, phase
 from gmc.geometry import Shells
 from gmc.guide import CHI_NODES, H_NODES, Guide, N_AZ, strata
 from gmc.scene import line_of_sight
-from gmc_drjit.zones.estimator import Stream, Tracer, collision_mass, event_cdf, node_edges, optical_step
+from gmc_drjit.zones.estimator import Tracer
 from gmc_drjit.zones.geometry import Atmosphere, LaneRay, Ray, below, move
 from gmc_drjit.zones.guide import Guide as SectorGuide
 from gmc_drjit.zones.guide import tangent_frame
 from gmc_drjit.zones.phase import Phase
 from gmc_drjit.zones.sampling import TICKS, choose, row_cdf, table_cdf
+from gmc_drjit.zones.segment import Stream, collision_mass, event_cdf, node_edges, optical_step, segment
 
 
 @pytest.fixture(scope='module')
@@ -445,8 +446,8 @@ def test_second_segment_weights(B, opt, elevation):
     cfg = estimator.Config(opt, sun, p, d, guide=wrong(opt, 5), ref=1e-5, floor=1e-8)
     tr = Tracer(cfg)
     n = 16384
-    _, _, ground, (_, h, _, row), keep = tr.segment(dr.arange(B.UInt, n), tr.up0, B.Float(tr.h0),
-                                                     tr.d0, B.Array3f(1, 0, 0), B.UInt(1), 2361, 1)
+    _, _, ground, (_, h, _, row), keep = segment(tr, dr.arange(B.UInt, n), tr.up0, B.Float(tr.h0),
+                                                 tr.d0, B.Array3f(1, 0, 0), B.UInt(1), 2361, 1)
     ground, h = np.asarray(ground), np.asarray(h)
     assert ground.any() == (elevation == -9.)
     assert not np.asarray(keep).all() and np.asarray(keep).any()

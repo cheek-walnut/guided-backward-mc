@@ -5,6 +5,7 @@ import numpy as np
 from gmc.estimator import ORDERS
 from .bookkeeping import accumulate_scores, check_assignment, finish_scores
 from .geometry import lane, read
+from .segment import segment, segment_lane
 
 
 def wavefront(tracer, up, h, d, ref, floor, count, seed, offset):
@@ -21,7 +22,7 @@ def wavefront(tracer, up, h, d, ref, floor, count, seed, offset):
     segments = 0
     for depth in range(tracer.cfg.max_events):
         segments += dr.width(idx)
-        vol, gnd, ground, state, keep = tracer.segment(idx + offset, up, h, d, row, na, seed,
+        vol, gnd, ground, state, keep = segment(tracer, idx + offset, up, h, d, row, na, seed,
                                                        dr.opaque(B.UInt, depth), lane(ref, idx), lane(floor, idx))
         vcol = dr.select(ng > 0, dr.select(na + 1 >= 3, 5, 4), dr.minimum(na + 1, 3))
         gcol = dr.select(na >= 3, 5, 4)
@@ -109,8 +110,8 @@ def symbolic(tracer, up, h, d, ref, floor, count, seed, offset,
         return alive_s & (depth_s < limit)
 
     def body(up_s, h_s, d_s, row_s, na_s, ng_s, depth_s, alive_s, s0, s1, s2, s3, s4, s5, segs_s):
-        vol, gnd, ground, (new_up, new_h, dn, new_row), keep = tracer._segment_lane(
-            path_id, up_s, h_s, d_s, row_s, na_s, seed, depth_s, ref, floor,
+        vol, gnd, ground, (new_up, new_h, dn, new_row), keep = segment_lane(
+            tracer, path_id, up_s, h_s, d_s, row_s, na_s, seed, depth_s, ref, floor,
             skip_zero_shells=skip_zero_shells)
         s0, s1, s2, s3, s4, s5 = accumulate_scores(ng_s, na_s, vol, gnd, s0, s1, s2, s3, s4, s5)
         depth_next = depth_s + 1
@@ -176,8 +177,8 @@ def chunked(tracer, up, h, d, ref, floor, count, seed, offset, chunk_steps,
             return alive_s & (depth_s < stop)
 
         def body(up_s, h_s, d_s, row_s, na_s, ng_s, depth_s, alive_s, s0, s1, s2, s3, s4, s5, segs_s):
-            vol, gnd, ground, (new_up, new_h, dn, new_row), keep = tracer._segment_lane(
-                path_id, up_s, h_s, d_s, row_s, na_s, seed, depth_s, ref_c, floor_c,
+            vol, gnd, ground, (new_up, new_h, dn, new_row), keep = segment_lane(
+                tracer, path_id, up_s, h_s, d_s, row_s, na_s, seed, depth_s, ref_c, floor_c,
                 skip_zero_shells=skip_zero_shells)
             s0, s1, s2, s3, s4, s5 = accumulate_scores(ng_s, na_s, vol, gnd, s0, s1, s2, s3, s4, s5)
             return (new_up, new_h, dn, new_row, na_s + B.UInt(~ground), ng_s + B.UInt(ground),
@@ -291,8 +292,8 @@ def refill(tracer, up, h, d, ref, floor, count, seed, offset, max_lanes,
             ref_arg = sc_t[0] if sc_t else ref
             floor_arg = sc_t[1] if sc_t else floor
             path_id_t = p_t + offset_u
-            vol, gnd, ground, (new_up, new_h, dn, new_row), keep = tracer._segment_lane(
-                path_id_t, up_t, h_t, d_t, row_t, na_t, seed, depth_t, ref_arg, floor_arg,
+            vol, gnd, ground, (new_up, new_h, dn, new_row), keep = segment_lane(
+                tracer, path_id_t, up_t, h_t, d_t, row_t, na_t, seed, depth_t, ref_arg, floor_arg,
                 skip_zero_shells=skip_zero_shells)
             t0, t1, t2, t3, t4, t5 = accumulate_scores(ng_t, na_t, vol, gnd, t0, t1, t2, t3, t4, t5)
 

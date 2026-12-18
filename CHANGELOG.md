@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 The lane loops of the zones tracer take four shortcuts through the atmospheric shells, which matter most for atmospheres with many layers.
 They are on by default and leave every score unchanged byte for byte for levels at least 3 cm apart; `Tracer` accepts `skip_empty_prefix`, `stream_masses`, `packet_cursor` and `packet_sun` as keywords to switch each of them off. [Performance](PERFORMANCE.md) still gives the 0.3.1 timings.

@@ -37,7 +37,7 @@ At 108°, the unguided check on orders three and higher covers one wavelength an
 There is no independent all-order reference for that case.
 
 **Try it offline.** Run these commands from the source root with Python and NumPy installed.
-The first pools archived scores in under one CPU-second.
+The first pools the archived run summaries in under one CPU-second.
 The second traces 4,000 new paths through the synthetic atmosphere with the unguided option (`unguided`).
 Its sampling cost is about 0.1 CPU-second on a fresh run. [Requirements](pyproject.toml) · [Output and timing](REPRODUCE.md#offline-checks)
 

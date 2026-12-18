@@ -26,6 +26,7 @@ The second command runs unguided transport on the bundled synthetic atmosphere.
 The example gives $I/E_0\simeq1.52488756\times10^{-3}$ sr⁻¹ with standard error $1.2181\times10^{-5}$ sr⁻¹.
 Its reported sampling time is about 0.1 CPU-second.
 Read `mean`, `se` and `cpu_seconds` in the output JSON under `work/example/unguided/`.
+The first entries of `mean` and `se` (order `total`) are $I/E_0$ and its standard error; `orders` names the other entries.
 These values refer to the example command above. [Synthetic optics](examples/layers/) · [Output calculation and timer](bin/sweep.py)
 
 To run the implementation tests offline, use `python -m pytest -q` with pytest installed.
@@ -221,6 +222,7 @@ The audit reports incomplete spectra and averages the available matched cases at
 
 For Table 20, run each state and view listed in the default-grid file with the ten-pass guide.
 Use the five-pass option for the guide comparison.
+`audit.py --states` reads only the ten-pass output; `state_case.py` prints the luminance and its standard error for the five-pass and unguided runs.
 The Table 22 audit compares the same ten-pass results with the refined engine luminance.
 For the 93° check, use the views in the separate sunward luminance file.
 For the unguided check on `clear_86`, run `state_case.py` at 93° with `--view 1.35 0.5 --estimator unguided`. [Unguided allocation](bin/state_case.py) · [Published check](https://github.com/cheek-walnut/sosfuse2/blob/v1.10.5/docs/VALIDATION.md#backward-monte-carlo-reference-1104)
@@ -357,7 +359,8 @@ python bin/e1.py --tau "$TAU" --sza 93 --view 0 0 --out work/e1
 python bin/audit_e1.py --runs work/e1/unguided --smartg "$SMARTG"
 ```
 
-For the full comparison, run the following in an environment with netCDF4.
+For the full comparison, run the following.
+`audit_e1.py` reads the SMART-G file with netCDF4, so this comparison and the example above both need it.
 The runner sets the sample counts, batches and seed schedule for each direction.
 The audit reads ground-level Stokes $I$ and excludes horizontal directions from the weighted mean. [Direction grid](bin/e1.py) · [SMART-G weights and exclusions](bin/audit_e1.py) · [Published E1 results](https://github.com/cheek-walnut/sosfuse2/blob/v1.10.5/docs/VALIDATION.md#backward-monte-carlo-reference-1104)
 

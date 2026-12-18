@@ -109,7 +109,7 @@ Efficiency is $1 / [(\mathrm{SE}(I)/I)^2 t_{\mathrm{CPU}}]$. [Deep-angle runs](r
 
 ## Related methods
 
-Backward Monte Carlo for the polarized twilight sky in a spherical atmosphere goes back to [Collins et al. (1972)](https://doi.org/10.1364/AO.11.002684) and [Blättner et al. (1974)](https://doi.org/10.1364/AO.13.000534).
+Backward Monte Carlo for the polarised twilight sky in a spherical atmosphere goes back to [Collins et al. (1972)](https://doi.org/10.1364/AO.11.002684) and [Blättner et al. (1974)](https://doi.org/10.1364/AO.13.000534).
 Guiding the free path, the scattering direction and the roulette with an approximate radiance field follows deterministic importance methods such as CADIS in neutron transport ([Wagner and Haghighat, 1998](https://doi.org/10.13182/NSE98-2)) and volume path guiding in rendering ([Herholz et al., 2019](https://doi.org/10.1145/3230635)).
 Twilight-specific variance reduction also appears in the spherical model MCC++ ([Postylyakov, 2004](https://doi.org/10.1016/j.jqsrt.2004.01.009)) and in an open-source deep-twilight code ([Muno459/twilight](https://github.com/Muno459/twilight/tree/411c293f518f75b8f69c98d5401aa32c87aeb0f6)).
 This code applies these ideas with a guide built from its own single-scattering field and evaluates them for ground-based views at solar zenith angles up to 108°.

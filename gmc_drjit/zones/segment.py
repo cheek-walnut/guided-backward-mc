@@ -92,6 +92,27 @@ def merge_cuts_lane(B, by_length, by_mass):
     return tuple(out)
 
 
+def continue_path(tracer, rng, d, row, frac, dn, pdf, event, end_up, ref, floor):
+    """Weight the sampled direction or draw a reflected one, then play roulette.
+
+    event holds the ground flag, the ticket count of the choice, the new position and the scattering and ground
+    weights. Returns the new state and the mask of surviving paths.
+    """
+    cfg, B, phase, guide, sun = tracer.cfg, tracer.B, tracer.phase, tracer.guide, tracer.sun
+    ground, count, new_up, new_h, fv, fg = event
+    new_row = phase.mueller(row, frac, -dn, -d) * (fv / (FOUR_PI * dr.select(pdf > 0, pdf, 1.)))
+    cosine = rotate(end_up, dr.sqrt(rng.next_float32()), 2 * math.pi * rng.next_float32())
+    dn = dr.select(ground, cosine, dn)
+    new_row = dr.select(ground, B.Array3f(row.x * fg, 0, 0), new_row)
+    imp = new_row.x / (cfg.ref if ref is None else ref)
+    if guide is not None:
+        imp *= guide.radiance(new_h, new_up, dn, sun) + (cfg.floor if floor is None else floor)
+    survive_ticks = boundary(B, dr.clip(imp, cfg.r_min, 1.))
+    survival = B.Float(survive_ticks) * (1 / TICKS)
+    keep = (count > 0) & (new_row.x > 0) & (rng.ticket() < survive_ticks)
+    return (new_up, new_h, dn, new_row / survival), keep
+
+
 def segment(tracer, idx, up, h, d, row, na, seed, depth, ref=None, floor=None):
     cfg, B, atm, phase, guide = tracer.cfg, tracer.B, tracer.atm, tracer.phase, tracer.guide
     m, n, sun = dr.width(idx), cfg.nodes, tracer.sun
@@ -153,17 +174,9 @@ def segment(tracer, idx, up, h, d, row, na, seed, depth, ref=None, floor=None):
         dn, pdf = phase.sample(frac, d, rng)
     else:
         dn, pdf = guide.direction(phase, new_h, new_up, d, sun, frac, cfg.alpha_d, rng, m, off)
-    new_row = phase.mueller(row, frac, -dn, -d) * (fv / (FOUR_PI * dr.select(pdf > 0, pdf, 1.)))
-    cosine = rotate(end_up, dr.sqrt(rng.next_float32()), 2 * math.pi * rng.next_float32())
-    dn = dr.select(ground, cosine, dn)
-    new_row = dr.select(ground, B.Array3f(row.x * fg, 0, 0), new_row)
-    imp = new_row.x / (cfg.ref if ref is None else ref)
-    if guide is not None:
-        imp *= guide.radiance(new_h, new_up, dn, sun) + (cfg.floor if floor is None else floor)
-    survive_ticks = boundary(B, dr.clip(imp, cfg.r_min, 1.))
-    survival = B.Float(survive_ticks) * (1 / TICKS)
-    keep = (count > 0) & (new_row.x > 0) & (rng.ticket() < survive_ticks)
-    return volume_score, ground_score, ground, (new_up, new_h, dn, new_row / survival), keep
+    event = ground, count, new_up, new_h, fv, fg
+    state, keep = continue_path(tracer, rng, d, row, frac, dn, pdf, event, end_up, ref, floor)
+    return volume_score, ground_score, ground, state, keep
 
 
 def segment_lane(tracer, path_id, up, h, d, row, na, seed, depth, ref=None, floor=None,
@@ -304,14 +317,6 @@ def segment_lane(tracer, path_id, up, h, d, row, na, seed, depth, ref=None, floo
         dn, pdf = phase.sample(frac, d, rng)
     else:
         dn, pdf = guide.direction_lane(phase, new_h, new_up, d, sun, frac, cfg.alpha_d, rng, off)
-    new_row = phase.mueller(row, frac, -dn, -d) * (fv / (FOUR_PI * dr.select(pdf > 0, pdf, 1.)))
-    cosine = rotate(end_up, dr.sqrt(rng.next_float32()), 2 * math.pi * rng.next_float32())
-    dn = dr.select(ground, cosine, dn)
-    new_row = dr.select(ground, B.Array3f(row.x * fg, 0, 0), new_row)
-    imp = new_row.x / (cfg.ref if ref is None else ref)
-    if guide is not None:
-        imp *= guide.radiance(new_h, new_up, dn, sun) + (cfg.floor if floor is None else floor)
-    survive_ticks = boundary(B, dr.clip(imp, cfg.r_min, 1.))
-    survival = B.Float(survive_ticks) * (1 / TICKS)
-    keep = (count > 0) & (new_row.x > 0) & (rng.ticket() < survive_ticks)
-    return volume_score, ground_score, ground, (new_up, new_h, dn, new_row / survival), keep
+    event = ground, count, new_up, new_h, fv, fg
+    state, keep = continue_path(tracer, rng, d, row, frac, dn, pdf, event, end_up, ref, floor)
+    return volume_score, ground_score, ground, state, keep

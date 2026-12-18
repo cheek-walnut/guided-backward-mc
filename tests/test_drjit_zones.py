@@ -78,18 +78,28 @@ def test_shells_and_solar_shadow(B, opt):
           np.max(abs(np.asarray(t)-want_t)), np.max(abs(tau-tc[:, -1])), np.max(abs(trans-want)))
 
 
-def test_lane_flight_prefix(B, opt):
+def test_lane_flight_prefix_and_ordered_cuts(B, opt):
     # Include exact boundaries, a zero-length flight, tangencies, and both sides of the horizon.
     h = np.repeat(opt.z, 5)
     mu = np.tile([1., 0., -1., -.03, .42], len(opt.z))
     mu[3::5] = -np.sqrt(h[3::5] * (2 * opt.radius + h[3::5])) / (opt.radius + h[3::5])
     args = B.Array3f(0, 0, 1), B.Float(h), B.Array3f(B.Float(np.sqrt(1 - mu**2)), 0, B.Float(mu))
-    atm = Atmosphere(B, opt)
-    base = LaneRay(atm, *args)
-    fast = LaneRay(atm, *args, skip_empty_prefix=True)
-    assert np.asarray(fast.start).max() == base.width - 1
-    for a, b in zip(base.totals(), fast.totals(), strict=True):
-        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    # One scattering layer forces many equal-mass cuts into one shell.
+    sparse = np.zeros_like(opt.sca)
+    sparse[5] = opt.sca[5]
+    for sca in (opt.sca, sparse):
+        atm = Atmosphere(B, replace(opt, sca=sca))
+        base = LaneRay(atm, *args)
+        fast = LaneRay(atm, *args, skip_empty_prefix=True)
+        assert np.asarray(fast.start).max() == base.width - 1
+        (tau, mass), (tau2, mass2) = base.totals(), fast.totals()
+        assert np.asarray(tau).tobytes() == np.asarray(tau2).tobytes()
+        assert np.asarray(mass).tobytes() == np.asarray(mass2).tobytes()
+        for half in (1, 3, 8, 20):
+            ref = base.invert_masses(mass, half)
+            cuts = fast.invert_masses(mass2, half, stream_masses=True)
+            for a, b in zip(ref, cuts, strict=True):
+                assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
 
 
 def wrong(opt, seed=913):

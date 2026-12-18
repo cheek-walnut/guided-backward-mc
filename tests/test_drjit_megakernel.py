@@ -379,7 +379,7 @@ def test_sunlight_lane_and_refill_variants(llvm_threads, opt, guide):
 
 
 # Tracer turns the shell-loop shortcuts on by default. Each must stay byte-identical to the plain loops.
-PLAIN = {'skip_empty_prefix': False}
+PLAIN = {'skip_empty_prefix': False, 'stream_masses': False}
 
 
 def test_shell_shortcuts_byte_exact(llvm_threads, opt, guide):

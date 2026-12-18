@@ -254,10 +254,12 @@ class LaneRay:
             step, mode='symbolic', label='lane ray totals')
         return total_tau, total_mass
 
-    def invert_masses(self, total_mass, half):
+    def invert_masses(self, total_mass, half, *, stream_masses=False):
         B = self.B
         inv_denom = B.Float(1.0) / (half + 1)
         targets = tuple(total_mass * ((B.Float(r) + 1) * inv_denom) for r in range(half))
+        if stream_masses:
+            return self._stream_masses(targets)
         init_cuts = tuple(B.Float(-1.) for _ in range(half))
 
         def step(j, prev_e, cum_mass, *cuts):
@@ -279,6 +281,30 @@ class LaneRay:
             lambda j, prev_e, cum_mass, *cuts: (j < self.width) & (cuts[-1] < 0.),
             step, mode='symbolic', label='lane ray invert masses')
         return res[3:]
+
+    def _stream_masses(self, targets):
+        """Merge ordered targets with shell prefixes, testing one target per step."""
+        B = self.B
+
+        def step(j, prev_e, cum_mass, left, *slots):
+            next_e = self.edge(j + 1)
+            ds = dr.maximum(next_e - prev_e, 0.)
+            sca = self.sca_at(j)
+            new_mass = cum_mass + sca * ds
+            hit = (j == self.width - 1) | (new_mass >= slots[0])
+            s = dr.clip((slots[0] - cum_mass) / dr.select(sca > 0., sca, 1.), 0., ds)
+            # A hit consumes only the target. Keep the same shell and prefix
+            # for ties and multiple cuts. Finished cuts trail pending targets.
+            shifted = (*slots[1:], prev_e + s)
+            return (dr.select(hit, j, j + 1), dr.select(hit, prev_e, next_e),
+                    dr.select(hit, cum_mass, new_mass), left - B.UInt(hit),
+                    *(dr.select(hit, new, old) for new, old in zip(shifted, slots, strict=True)))
+
+        res = dr.while_loop(
+            (self.start, self.edge(self.start), B.Float(0), B.UInt(len(targets)), *targets),
+            lambda j, prev_e, cum_mass, left, *slots: left > 0,
+            step, mode='symbolic', label='lane ray stream masses')
+        return res[4:]
 
     def shell(self, distance):
         return first(self.B.UInt, self.width - 1, lambda k: self.edge(k + 1) <= distance)

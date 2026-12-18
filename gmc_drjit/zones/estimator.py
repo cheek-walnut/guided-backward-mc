@@ -86,10 +86,11 @@ def node_edges(ray, m, n):
 class Tracer:
     """Upload immutable optics and guide once. Input is a gmc.estimator.Config.
 
-    The lane loops start each flight at the first shell of nonzero length (skip_empty_prefix). Scores are
-    byte-identical to the plain loops; pass False to get those. Wavefront ignores this option.
+    The lane loops start each flight at the first shell of nonzero length (skip_empty_prefix) and find the
+    equal-mass cuts one after another (stream_masses). Scores are byte-identical to the plain loops; pass False
+    to get those. Wavefront ignores these options.
     """
-    def __init__(self, cfg, backend='llvm', *, skip_empty_prefix=True):
+    def __init__(self, cfg, backend='llvm', *, skip_empty_prefix=True, stream_masses=True):
         # Keep a deep copy (optics and guide included): the checks below and the uploaded tables describe these
         # settings, so later changes to the caller's objects must not reach run().
         cfg = copy.deepcopy(cfg)
@@ -126,6 +127,7 @@ class Tracer:
         self.backend = backend
         self.cfg = cfg
         self.skip_empty_prefix = skip_empty_prefix
+        self.stream_masses = stream_masses
         self.atm = Atmosphere(B, cfg.opt)
         self.phase = Phase(B, cfg.opt)
         self.guide = Guide(B, cfg.guide) if cfg.guide is not None else None
@@ -215,7 +217,7 @@ class Tracer:
         rng = Stream(B, seed, path_id, depth)
         ray = LaneRay(atm, up, h, d, skip_empty_prefix=self.skip_empty_prefix)
         total_tau, total_mass = ray.totals()
-        by_mass = ray.invert_masses(total_mass, half)
+        by_mass = ray.invert_masses(total_mass, half, stream_masses=self.stream_masses)
         inv_half = B.Float(1.0) / half
         by_length = tuple(ray.length * ((B.Float(j) + 1) * inv_half) for j in range(half))
         edges = _merge_cuts_lane(B, by_length, by_mass)

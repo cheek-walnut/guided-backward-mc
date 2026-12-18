@@ -34,9 +34,12 @@ def main():
         p.error(f'E_STATE: {args.state} has no rows in runs/states.csv')
     try:
         state = json.loads(args.export.read_text())['states'][args.state]
-        weights = np.asarray(state['weights'])[:, 1] * np.asarray(state['solar'])
-        if weights.ndim != 1 or len(weights) <= max(int(r['wl']) for r in plan):
+        luminosity, solar = np.asarray(state['weights'], float)[:, 1], np.asarray(state['solar'], float)
+        if solar.shape != luminosity.shape or not np.isfinite([solar, luminosity]).all():
+            raise ValueError('expected one finite solar irradiance per colour weight')
+        if len(solar) <= max(int(r['wl']) for r in plan):
             raise ValueError('fewer wavelengths than runs/states.csv')
+        weights = luminosity * solar
     except (OSError, ValueError, LookupError, TypeError) as exc:
         p.error(f'E_EXPORT: cannot read the solar irradiances and colour weights of {args.state} '
                 f'from {args.export}: {exc!r}')

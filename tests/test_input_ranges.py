@@ -30,8 +30,9 @@ def test_view_angles_must_be_finite(opt, angles):
         line_of_sight(opt, sza, view_el=el, view_az=az)
 
 
-@pytest.mark.parametrize('field, value', [('albedo', -0.5), ('albedo', 1.5), ('depol', 1.2)])
-def test_surface_and_depolarisation_ranges(opt, field, value):
+@pytest.mark.parametrize('field, value', [('albedo', -0.5), ('albedo', 1.5), ('depol', 1.2),
+                                          ('radius', 0.), ('radius', -6371.), ('radius', float('nan'))])
+def test_scalar_ranges(opt, field, value):
     with pytest.raises(ValueError, match='E_OPTICS'):
         dataclasses.replace(opt, **{field: value})
 

@@ -46,6 +46,8 @@ def _nonnegative(values, source):
 def validate_coefficients(opt):
     _nonnegative(opt.ext, 'layer extinction')
     _nonnegative(opt.sca, 'layer scattering')
+    if not (np.isfinite(opt.radius) and opt.radius > 0):
+        raise ValueError('E_OPTICS: radius must be finite and positive')
     if not (0 <= opt.albedo <= 1 and 0 <= opt.depol <= 1):
         raise ValueError(f'E_OPTICS: albedo {opt.albedo} and depolarisation {opt.depol} must lie in [0, 1]')
     # relative slack for round-off in ext = scattering + absorption
@@ -219,9 +221,6 @@ def layers(tau_sca_file, tau_abs_file=None, aerosol=None, albedo=0.0, depol=0.03
     A box adds uniform aerosol extinction between two levels. Its table has header
     values ssa and wavelength_um, followed by theta_deg, P11, P12, P33, P34, P22, P44.
     """
-    radius = float(radius)
-    if not np.isfinite(radius) or radius <= 0:
-        raise ValueError('E_OPTICS: radius must be finite and positive')
     digests = {}
 
     def read(path, role):

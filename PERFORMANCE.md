@@ -77,6 +77,7 @@ The table shows an equal-precision speedup only where no single path holds 5 % o
 The pooled mean intensity of every Dr.Jit backend agreed with that of NumPy within 3.1 standard errors in all 24 comparisons.
 The largest differences, from 2.8 to 3.1 standard errors, are at C1, where all six tracer rows lie about 0.48 % above the same NumPy mean of 1.57 million paths.
 In C1 both machines drew the same random streams with the same NumPy batch, so their two NumPy samples agree to about 15 digits and all six rows are in effect compared with one NumPy sample.
+A separate larger run of C1 with LLVM and other random streams, 12 million NumPy paths against 120 million tracer paths, gave a difference of −0.09 % ± 0.06 %, so the 0.48 % is not a bias of the tracer.
 The other 18 comparisons agree within 1.3 standard errors.
 
 ## Fixed costs

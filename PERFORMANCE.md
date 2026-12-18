@@ -1,7 +1,8 @@
 # Performance
 
 This page compares the sampling speed of the optional Dr.Jit zones tracer with that of the NumPy estimator, which was the only estimator up to 0.2.1.
-Both run the same segment estimator with the same guide. [Measurement script](bin/speed.py) · [Recorded rows](runs/speed.csv) · [Reproduction](REPRODUCE.md#drjit-speed-measurements)
+Both run the same segment estimator with the same guide.
+The timings are those of version 0.3.1. Later versions shorten the shell loops of the tracer without changing its scores and have not been timed here. [Measurement script](bin/speed.py) · [Recorded rows](runs/speed.csv) · [Reproduction](REPRODUCE.md#drjit-speed-measurements)
 
 ## Cases and machines
 
@@ -52,7 +53,9 @@ Each entry is the number of paths sampled per wall second divided by that of Num
 
 The time to reach a given relative standard error also depends on the variance per path.
 Dividing the speedup by the ratio of relative variances per path gives the ratio of times to reach the same relative standard error.
-Both estimators implement the same sampling, so the underlying variance ratio is one apart from the float32 rounding of the tracer; the table gives the ratio estimated from the replicates.
+Without a guide both estimators follow the same sampling laws, so the underlying variance ratio is one apart from rounding.
+With a guide the tracer picks directions in two stages, which changes the variance per path but not the mean. [Direction sampling](METHOD.md#drjit-path-sampling)
+The table gives the ratio estimated from the replicates.
 
 | Case | Machine | LLVM, 1 thread | LLVM, 10 or 22 threads | GPU | Variance ratio, GPU |
 |---|---|---|---|---|---|

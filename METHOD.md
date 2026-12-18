@@ -118,6 +118,8 @@ This code applies these ideas with a guide built from its own single-scattering 
 
 The zones tracer uses the same stratified direct score, single event distribution, mixture of phase and guide directions, and Russian roulette as NumPy with `mode='segment'`.
 The guide affects only the sampling probabilities.
+Zones evaluates the phase function once for each of twelve groups of guide cells, at the mean guide direction of the group, and then picks a cell inside the group by its guide radiance alone; NumPy evaluates it at every cell centre.
+Zones also turns the event, direction and roulette probabilities into integer counts out of 2²³ and divides by the counts it used, so both tracers estimate the same radiance, with a different variance per path when a guide is used.
 Zones traces paths in float32 and NumPy traces them in float64.
 
 Philox generates random draws keyed by path, depth and stratum.

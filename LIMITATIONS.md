@@ -65,12 +65,12 @@ The `Tracer` constructor raises `ValueError` with the following prefixes for uns
 | `E_DRJIT_CONFIG` | `mode='point'`, an odd `nodes` value or one below two, or a supplied `shells` object that is not a `Shells` built from `opt.z` and `opt.radius`. |
 | `E_ZONES_UNSUPPORTED` | `stokes=True`, `components=4`, `aerosol_direct=True`, or an aerosol scattering matrix in `opt.aer_matrix`. |
 | `E_DRJIT_GUIDE` | A guide in a nonlocal frame, with tables of another shape than the zones grid, with a negative radiance, or with a table entry that is not finite or exceeds 1e30 in magnitude. |
-| `E_DRJIT_PROBABILITY` | A mixture probability, survival probability or reference scale outside its allowed range, or one that rounds to zero or infinity in float32, or a floor that is not finite in float32. |
+| `E_DRJIT_PROBABILITY` | A mixture probability, survival probability or reference scale outside its allowed range, or one that rounds to zero or infinity in float32, a reference scale below the smallest normal float32, or a floor that is not finite in float32. |
 | `E_DRJIT_BACKEND` | A backend other than `'llvm'`, `'cuda'` or `'metal'`, or one that Dr.Jit cannot load on this machine. |
 | `E_DRJIT_PHASE_GRID` | Phase-function cosines `opt.mu` that are no longer strictly increasing after rounding to float32. |
 
 `Tracer` keeps a deep copy of the `Config` it receives, optics and guide included, so later changes to those objects do not affect it.
-`run` requires the observer to lie below the top level `opt.z[-1]` (`E_OBSERVER`); the NumPy path also accepts an observer on that level.
+`run` requires the observer to lie below the top level `opt.z[-1]` after rounding to float32 (`E_OBSERVER`); the NumPy path also accepts an observer on that level.
 `run` takes integer seeds in [0, 2⁶⁴) (`E_SEED`); `run_rays` also requires unit vectors `up` and `d` (`E_DIRECTION`), each reference scale to be at least the smallest normal float32 (`E_REF`) and each floor to be finite (`E_FLOOR`).
 
 Zones uses guides built on the CPU with `gmc.build.build(opt, kind)`, including for GPU runs.

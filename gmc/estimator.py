@@ -48,7 +48,7 @@ class Config:
     floor: float = 0.0
     r_min: float = 0.05
     max_events: int = 400
-    guide_orders: int = None  # use the guide only while a path has fewer atmospheric scatterings (None: always)
+    guide_orders: int = None  # guide events and directions only below this many scatterings (None: always); roulette always
     shells: object = None
     stokes: bool = False
     reference_rotation_deg: float = 0.0

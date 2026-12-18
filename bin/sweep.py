@@ -95,21 +95,28 @@ def parse_views(s):
     return views
 
 
+def exact_words(angle):
+    """The binary64 angle behind a marker that no centidegree word of the archived keys equals."""
+    return [1, *struct.unpack('>II', struct.pack('>d', angle))]
+
+
+def on_centidegrees(angle):
+    return round(angle * 100) / 100 == angle
+
+
 def rng_key(seed, wl, sza, el, az, method, stream=None):
-    if float(sza).is_integer():
-        angle_words = [round(sza * 100)]
-    else:
-        # No integer angle has 1 as its centidegree word. The next two words
-        # encode the exact binary64 angle independently of any optional stream.
-        angle_words = [1, *struct.unpack('>II', struct.pack('>d', sza))]
-    key = [int(seed), int(wl), *angle_words, round(el * 100) + 100000,
-           round(az * 100) + 100000, STREAM_CODES[estimator_name(method)]]
+    """Archived runs key integer solar angles and views on a 0.01 degree grid. Other angles enter exactly."""
+    key = [int(seed), int(wl), *([round(sza * 100)] if float(sza).is_integer() else exact_words(sza))]
+    for angle in (el, az):
+        key += [round(angle * 100) + 100000] if on_centidegrees(angle) else exact_words(angle)
+    key.append(STREAM_CODES[estimator_name(method)])
     return key if stream is None else key + [int(stream)]
 
 
 def cell_filename(wl, sza, el, az, seed):
     angle = str(int(sza)) if float(sza).is_integer() else repr(float(sza))
-    return f'wl{wl:02d}_sza{angle}_el{el:g}_az{az:g}_s{seed}.json'
+    el, az = (f'{v:g}' if float(f'{v:g}') == v else repr(float(v)) for v in (el, az))
+    return f'wl{wl:02d}_sza{angle}_el{el}_az{az}_s{seed}.json'
 
 
 def clear_cache():
@@ -161,8 +168,8 @@ def cell(key):
         'stream': _settings.stream, 'seed': _settings.seed, 'paths': target_paths, 'batch': _settings.batch,
     }
     entropy = rng_key(_settings.seed, wl, sza, el, az, _settings.estimator, _settings.stream)
-    if not float(sza).is_integer():
-        # Older fractional runs used the rounded SZA key.
+    if not (float(sza).is_integer() and on_centidegrees(el) and on_centidegrees(az)):
+        # Older runs rounded these angles in the key.
         metadata['rng_key'] = entropy
     existing = run_files(root, _settings.estimator, filename, _settings.tag)
     if existing:

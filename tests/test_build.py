@@ -44,6 +44,10 @@ def test_rng_keys_and_names_are_per_cell():
     angles = [93, 93.001, 93.002, np.nextafter(93.002, 94)]
     assert len({tuple(sw.rng_key(7, 0, angle, 20.25, .5, 'T1')) for angle in angles}) == len(angles)
     assert len({sw.cell_filename(0, angle, 20.25, .5, 7) for angle in angles}) == len(angles)
+    # views between the 0.01 degree steps of the archived keys have their own streams and files
+    views = [(20.25, .5), (20.251, .5), (20.25001, .5), (20.25, .50001), (np.nextafter(20.25, 21), .5)]
+    assert len({tuple(sw.rng_key(7, 0, 93, *view, 'T1')) for view in views}) == len(views)
+    assert len({sw.cell_filename(0, 93, *view, 7) for view in views}) == len(views)
     # without a stream word the key is the one earlier runs used; a stream or another guide arm gives another key
     assert sw.rng_key(1, 12, 108, 20.25, 0.5, 'T2s') == [1, 12, 10800, 102025, 100050, 3]
     assert sw.rng_key(1, 12, 108, 20.25, 0.5, 'T2s', 4) == [1, 12, 10800, 102025, 100050, 3, 4]

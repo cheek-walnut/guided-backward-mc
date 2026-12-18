@@ -197,3 +197,59 @@ def test_height_datum_does_not_matter(opt, shift, mode):
     scores = [estimator.run(estimator.Config(o, *line_of_sight(o, 93, z_obs=z_obs), ref=0.25, mode=mode), 2000,
                             np.random.default_rng(3))[0] for o, z_obs in ((opt, 0.1), (moved, 0.1 + shift))]
     np.testing.assert_allclose(*scores, rtol=1e-6)
+
+
+def historical_stats(config, m, seed, batch=4000):
+    from historical import estimator as historical
+    rng = np.random.default_rng(seed)
+    runs = [historical.run(config, batch, rng)[0] for _ in range(m // batch)]
+    s = np.concatenate(runs)
+    return s.mean(0), s.std(0, ddof=1) / np.sqrt(len(s))
+
+
+@pytest.mark.parametrize('mode', ['segment', 'point'])
+def test_historical_runner_agrees_with_the_current_unguided_estimator(opt, small_guide_grid, mode):
+    """The archived deep-angle runs used historical/; its unguided and wrongly guided means must match gmc."""
+    from historical import estimator as historical
+    from historical.guide import Guide as HistoricalGuide
+    sun, x0, d0 = line_of_sight(opt, 93)
+    base = {'opt': opt, 'sun': sun, 'x0': x0, 'd0': d0, 'mode': mode}
+    m = 64000 if mode == 'point' else 24000  # point scores are noisier
+    current, current_se = stats(estimator.Config(ref=0.25, **base), m, 21)
+    candidates = [historical_stats(historical.Config(ref=0.25, **base), m, 22)]
+    rng = np.random.default_rng(4)
+    guide = HistoricalGuide(opt)
+    guide.L = np.exp(rng.normal(0, 2.0, guide.L.shape)) * 1e-5
+    guide.C = np.zeros_like(guide.C)
+    guide.C[..., 0] = np.exp(rng.normal(0, 2.0, guide.C.shape[:2])) * 1e-5
+    candidates.append(historical_stats(historical.Config(guide=guide, ref=1e-5, floor=1e-8, **base), m, 23))
+    for mean, se in candidates:
+        z = (mean - current) / np.sqrt(se ** 2 + current_se ** 2 + 1e-300)
+        assert np.all(np.abs(z[:4]) < 4), (mean, current, z)
+
+
+def test_historical_runner_reports_capped_paths(opt):
+    from historical import estimator as historical
+    sun, x0, d0 = line_of_sight(opt, 96)
+    capped = historical.run(historical.Config(opt, sun, x0, d0, ref=0.25, max_events=2), 2000, np.random.default_rng(1))[1]
+    assert capped['capped'] > 0
+    assert historical.run(historical.Config(opt, sun, x0, d0, ref=0.25), 2000, np.random.default_rng(1))[1]['capped'] == 0
+
+
+def test_sampling_laws_accept_their_limits_and_refuse_beyond_them(opt):
+    """alpha = 1 (analogue law only) and r_min = 1 are allowed; no roulette above 1, no zero scale, no infinite floor."""
+    sun, x, d = line_of_sight(opt, 93)
+    guide = Guide(opt)
+    estimator.Config(opt, sun, x, d, guide=guide, alpha_s=1., alpha_d=1.)
+    estimator.Config(opt, sun, x, d, r_min=1., nodes=2)
+    for settings in ({'r_min': 2.}, {'ref': 0.}, {'ref': float('inf')}, {'floor': float('inf')}, {'floor': float('nan')},
+                     {'nodes': 0}, {'nodes': -2}):
+        with pytest.raises(ValueError, match='E_ROULETTE|E_STRATA'):
+            estimator.Config(opt, sun, x, d, **settings)
+
+
+def test_thin_interval_collision_mass_keeps_second_order_accuracy():
+    """Below the cancellation limit the mass is T0 (1 - exp(-w)), not the first-order T0 w."""
+    from gmc.sampling import collision_masses
+    mass, _ = collision_masses(np.array([[0., 1e-9]]))
+    assert mass[0, 0] == pytest.approx(-np.expm1(-1e-9), rel=1e-14, abs=0)

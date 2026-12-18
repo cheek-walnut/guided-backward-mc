@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from gmc.geometry import Shells
 
 Z = np.concatenate([[0, 0.1], np.arange(0.5, 80.01, 0.5)])
@@ -99,3 +100,29 @@ def test_guide_cells_at_solar_zenith_and_nadir(opt):
     directions = guide.sample_in_cell(points, sun, elevation, azimuth, np.random.default_rng(4))
     assert np.allclose(np.linalg.norm(directions, axis=1), 1.)
     np.testing.assert_array_equal(guide.cell_of(points, directions, sun), (elevation, azimuth))
+
+
+@pytest.fixture(params=['gmc', 'historical'])
+def shells_class(request):
+    import importlib
+    return importlib.import_module(f'{request.param}.geometry').Shells
+
+
+def test_ray_that_only_grazes_the_lowest_layer_does_not_meet_the_ground(shells_class):
+    """A ray whose closest approach lies inside the lowest layer but above the surface passes over the ground."""
+    sh = shells_class(Z, R)
+    start = np.array([[0., 0., R + 0.05]])
+    for closest, hits in ((R + 0.02, False), (R - 0.02, True)):
+        cos = closest / (R + 0.05)
+        direction = np.array([[cos, 0., -np.sqrt(1 - cos * cos)]])  # heading slightly downward
+        ray = sh.trace(start, direction)
+        assert bool(ray.ground[0]) == hits
+        end = np.linalg.norm(start + ray.length[:, None] * direction, axis=1)
+        assert end[0] == pytest.approx(sh.rho[0] if hits else sh.rho[-1], abs=1e-6)
+
+
+def test_start_a_hair_outside_the_top_shell_gives_an_empty_ray(shells_class):
+    sh = shells_class(Z, R)
+    start = np.array([[0., 0., sh.rho[-1] * (1 + 1e-12)]])
+    ray = sh.trace(start, np.array([[0., 0., 1.]]))
+    assert ray.length[0] == 0. and not ray.ground[0]

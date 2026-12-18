@@ -57,3 +57,18 @@ def test_sampler_matches_its_density(opt):
     mu = np.linspace(-0.999, 0.999, 1001)
     f = np.array([0.0, 1.0, 0.0])
     assert np.abs(phase.p11(opt, f, mu) / (phase.sampling_pdf(opt, f, mu) * 4 * np.pi) - 1).max() < 0.02
+
+
+def test_rayleigh_sampler_follows_its_density_at_high_statistics(opt):
+    """A mismatch of a few per cent between the sampler and its reported density biases multiple scattering, so the
+    pure-Rayleigh draws are compared with the density at a sample size that resolves one per cent of the mixture."""
+    rng = np.random.default_rng(11)
+    n, bins, chunk = 3_000_000, 20, 500_000
+    edges = np.linspace(-1, 1, bins + 1)
+    got = sum(np.histogram(phase.sample_mu(opt, np.tile([1., 0., 0.], (chunk, 1)), rng), edges)[0]
+              for _ in range(n // chunk))
+    fine = np.linspace(-1, 1, 200001)
+    dens = phase.sampling_pdf(opt, np.array([1., 0., 0.]), fine) * 2 * np.pi
+    cum = np.concatenate([[0], np.cumsum(0.5 * (dens[1:] + dens[:-1]) * np.diff(fine))])
+    want = np.diff(np.interp(edges, fine, cum)) * n
+    assert ((got - want) ** 2 / want).sum() < 45  # 19 degrees of freedom: the 0.1 % level is about 43

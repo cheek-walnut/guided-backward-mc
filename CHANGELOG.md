@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+The lane loops of the zones tracer take four shortcuts through the atmospheric shells, which matter most for atmospheres with many layers.
+They are on by default and leave every score unchanged byte for byte; `Tracer` accepts `skip_empty_prefix`, `stream_masses`, `packet_cursor` and `packet_sun` as keywords to switch each of them off. [Performance](PERFORMANCE.md) still gives the 0.3.1 timings.
+
+Fixes:
+
+- The NumPy estimator cast the solar shadow from the sphere at height zero. An atmosphere whose lowest level lies below zero lost part of its twilight; the shadow now starts at the lowest level. Atmospheres that start at 0 km are unaffected.
+- `gmc.estimator.run` stored the shells of its first run in the caller's `Config`, and a copy of that `Config` with other levels kept using them. The `Config` is now left as it was.
+- The zones path range check could wrap for NumPy integers and reuse random streams. `count` and `offset` must now be integers.
+- `Tracer` now checks the optical coefficients again when it copies the `Config`, and rejects guides with negative radiance (`E_DRJIT_GUIDE`).
+- `run_rays` rejects `up` and `d` that are not unit vectors (`E_DIRECTION`), `line_of_sight` rejects angles that are not finite (`E_VIEW`), and every `Optics` needs a finite positive radius (`E_OPTICS`). These inputs gave wrong or zero radiances before.
+
+`gmc_drjit.zones.estimator` now holds only `Tracer` and `DEFAULT_LOOP`; its internal functions moved to `segment`, `loops`, `bookkeeping` and `settings` beside it.
+With default settings the NumPy scores are unchanged.
+The tests now compare the default transport with closed forms, and the zones loop comparisons at 108° use enough paths to contain nonzero scores.
+Two rounded figures in the E3 table and the stated bound on the MYSTIC differences are corrected.
+
 ## 0.3.1
 
 `bin/speed.py` times the NumPy estimator and the optional Dr.Jit zones tracer on the same case and summarises the timings with paired bootstrap intervals. [Performance](PERFORMANCE.md) gives the measured speedups on two machines, and `runs/speed.csv` holds the per-replicate records behind them.

@@ -53,6 +53,7 @@ def _cfg_block_widths(cfg):
 def assert_lane_byte_exact(scores_a, stats_a, scores_b, stats_b):
     assert scores_a.shape == scores_b.shape and scores_a.dtype == scores_b.dtype == np.float32
     assert np.isfinite(scores_a).all() and np.isfinite(scores_b).all()
+    assert scores_a.any()  # all-zero scores would agree whatever the loops do
     assert stats_a['segments'] == stats_b['segments']
     assert stats_a['events'] == stats_b['events'] == stats_b['segments']
     assert np.ascontiguousarray(scores_a).tobytes() == np.ascontiguousarray(scores_b).tobytes()
@@ -61,6 +62,7 @@ def assert_lane_byte_exact(scores_a, stats_a, scores_b, stats_b):
 def assert_paired_close(scores_a, stats_a, scores_b, stats_b, *, rtol=1e-5):
     assert scores_a.shape == scores_b.shape and scores_a.dtype == scores_b.dtype == np.float32
     assert np.isfinite(scores_a).all() and np.isfinite(scores_b).all()
+    assert scores_a.any()  # all-zero scores would agree whatever the loops do
     assert stats_a['segments'] == stats_b['segments']
     assert stats_a['events'] == stats_b['events'] == stats_b['segments']
     a = scores_a.astype(np.float64)
@@ -80,7 +82,7 @@ def assert_paired_wavefront(tr, wf_scores, wf_stats, mode_scores, mode_stats):
     return 'rtol'
 
 
-@pytest.mark.parametrize('sza,paths', [(96., 512), (102., 512), (108., 1024)])
+@pytest.mark.parametrize('sza,paths', [(96., 512), (102., 512), (108., 16384)])
 def test_paired_guided(llvm_threads, opt, guide, sza, paths):
     cfg = config(opt, guide, sza)
     tr = Tracer(cfg)
@@ -101,8 +103,9 @@ def test_paired_unguided_and_variants(llvm_threads, opt, guide, sza, nodes, guid
     else:
         cfg = replace(config(opt, guide, sza), guide_orders=guide_orders)
     tr = Tracer(cfg)
-    wf_scores, wf_stats = tr.run(512, 7123, 11, loop='wavefront')
-    sym_scores, sym_stats = tr.run(512, 7123, 11, loop='symbolic')
+    paths = 16384 if sza == 108. else 512
+    wf_scores, wf_stats = tr.run(paths, 7123, 11, loop='wavefront')
+    sym_scores, sym_stats = tr.run(paths, 7123, 11, loop='symbolic')
     assert_paired_wavefront(tr, wf_scores, wf_stats, sym_scores, sym_stats)
 
 
@@ -268,8 +271,9 @@ def test_lane_efficiency_metric(llvm_threads, opt, guide):
 def test_refill_paired_byte_exact(llvm_threads, opt, guide, sza):
     cfg = config(opt, guide, sza)
     tr = Tracer(cfg)
-    wf_scores, wf_stats = tr.run(512, 4099, 37, loop='wavefront')
-    rf_scores, rf_stats = tr.run(512, 4099, 37, loop='refill:64')
+    paths = 16384 if sza == 108. else 512
+    wf_scores, wf_stats = tr.run(paths, 4099, 37, loop='wavefront')
+    rf_scores, rf_stats = tr.run(paths, 4099, 37, loop='refill:64')
     assert_paired_wavefront(tr, wf_scores, wf_stats, rf_scores, rf_stats)
     assert rf_stats['lane_efficiency'] is None
 

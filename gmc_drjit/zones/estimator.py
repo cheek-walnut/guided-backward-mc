@@ -11,7 +11,7 @@ from gmc.estimator import ORDERS
 from gmc.geometry import Shells
 from gmc.guide import Guide as SphericalGuide
 from gmc.optics import validate_coefficients
-from .bookkeeping import accumulate_scores, check_assignment, parse_loop, summarize_lane_segs
+from .bookkeeping import accumulate_scores, check_assignment, finish_scores, parse_loop
 from .geometry import Atmosphere, LaneRay, Ray, below, first, lane, move, read
 from .guide import Guide
 from .phase import FOUR_PI, Phase, rotate
@@ -546,14 +546,7 @@ class Tracer:
             raise RuntimeError(f'{remaining} paths still alive after max_events={self.cfg.max_events}')
         if visits is not None:
             check_assignment(visits, count, written_ids=written_ids, offset=offset_int)
-        scores_np = np.column_stack([np.asarray(col) for col in scores_out])
-        if metrics is False:
-            return scores_np, dict(segments=None, events=None, lane_efficiency=None)
-        if metrics == 'deferred':
-            backend = self.backend
-            return scores_np, dict(segments=None, events=None, lane_efficiency=None,
-                                   _finalize_metrics=lambda: summarize_lane_segs([segs_out], backend))
-        return scores_np, summarize_lane_segs([segs_out], self.backend)
+        return finish_scores(scores_out, [segs_out], metrics, self.backend)
 
     def _run_chunked(self, up, h, d, ref, floor, count, seed, offset, chunk_steps,
                      *, validate=False, skip_zero_shells=True, metrics=True):
@@ -626,14 +619,7 @@ class Tracer:
             raise RuntimeError(f'{dr.width(idx)} paths still alive after max_events={self.cfg.max_events}')
         if visits is not None:
             check_assignment(visits, count, written_ids=written_ids, offset=offset_int)
-        scores_np = np.column_stack([np.asarray(col) for col in scores])
-        if metrics is False:
-            return scores_np, dict(segments=None, events=None, lane_efficiency=None)
-        if metrics == 'deferred':
-            backend = self.backend
-            return scores_np, dict(segments=None, events=None, lane_efficiency=None,
-                                   _finalize_metrics=lambda: summarize_lane_segs(segs_chunks, backend))
-        return scores_np, summarize_lane_segs(segs_chunks, self.backend)
+        return finish_scores(scores, segs_chunks, metrics, self.backend)
 
     def _run_refill(self, up, h, d, ref, floor, count, seed, offset, max_lanes,
                     *, validate=False, skip_zero_shells=True, metrics=True):
@@ -768,15 +754,7 @@ class Tracer:
         if visits is not None:
             check_assignment(visits, count, ctr=ctr, n_lanes=n_lanes,
                               written_ids=written_ids, offset=offset_int)
-        scores_np = np.column_stack([np.asarray(col) for col in scores])
-        if metrics is False:
-            return scores_np, dict(segments=None, events=None, lane_efficiency=None, n_lanes=n_lanes)
-        if metrics == 'deferred':
-            backend = self.backend
-            return scores_np, dict(segments=None, events=None, lane_efficiency=None, n_lanes=n_lanes,
-                                   _finalize_metrics=lambda: summarize_lane_segs(
-                                       [segs_out], backend, n_lanes=n_lanes))
-        return scores_np, summarize_lane_segs([segs_out], self.backend, n_lanes=n_lanes)
+        return finish_scores(scores, [segs_out], metrics, self.backend, n_lanes=n_lanes)
 
 
 def _merge_cuts_lane(B, by_length, by_mass):

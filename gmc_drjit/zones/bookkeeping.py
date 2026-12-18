@@ -69,6 +69,19 @@ def summarize_lane_segs(segs_list, backend, *, n_lanes=None):
     return stats
 
 
+def finish_scores(columns, segs_list, metrics, backend, *, n_lanes=None):
+    """Copy the order columns to one array and build the statistics now, later ('deferred') or not at all (False)."""
+    scores = np.column_stack([np.asarray(col) for col in columns])
+    if metrics is not False and metrics != 'deferred':
+        return scores, summarize_lane_segs(segs_list, backend, n_lanes=n_lanes)
+    stats = dict(segments=None, events=None, lane_efficiency=None)
+    if n_lanes is not None:
+        stats['n_lanes'] = n_lanes
+    if metrics == 'deferred':
+        stats['_finalize_metrics'] = lambda: summarize_lane_segs(segs_list, backend, n_lanes=n_lanes)
+    return scores, stats
+
+
 def warp_issued(segs, warp=32):
     """Return issued lane-iterations: sum over 32-lane warps of 32 * max_iters(warp)."""
     arr = np.asarray(segs)

@@ -19,7 +19,7 @@ Paths end by roulette only; run() raises if any is still alive after max_events 
 
 The guide enters only the probabilities of steps 2 to 4.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -174,7 +174,8 @@ def advance(cfg, paths, rng, score, stats):
     """One segment for every live path: direct scores into score, then one continuation event. Returns the survivors."""
     opt, sun = cfg.opt, cfg.sun
     if cfg.shells is None:
-        cfg.shells = Shells(opt.z, opt.radius)
+        # Keep the caller's settings as they are: shells stored there would outlive a change of optics.
+        cfg = replace(cfg, shells=Shells(opt.z, opt.radius))
     sh = cfg.shells
     sca = opt.sca_total
     frac_layer = opt.sca / np.maximum(sca, 1e-300)[:, None]

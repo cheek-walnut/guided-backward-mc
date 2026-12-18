@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from gmc import estimator
@@ -136,7 +138,6 @@ def test_invalid_sampling_laws_are_rejected(opt):
 
 def test_no_scattering_has_zero_atmospheric_score(opt):
     """Vacuum and absorbing layers give zero scattered radiance without undefined weights."""
-    from dataclasses import replace
 
     from gmc.sampling import roulette_reference
     sun, x, d = line_of_sight(opt, 93)
@@ -174,3 +175,15 @@ def test_integer_zenith_matches_float_paths(opt):
             cfg = module.Config(opt, sun, x, direction, ref=0.25)
             scores.append(module.run(cfg, 256, np.random.default_rng(7))[0])
         np.testing.assert_array_equal(*scores)
+
+
+def test_run_does_not_tie_settings_to_the_first_optics(opt):
+    """Settings reused with other levels must give the result of fresh settings."""
+    view = line_of_sight(opt, 60)
+    cfg = estimator.Config(opt, *view, ref=0.25)
+    estimator.run(cfg, 8, np.random.default_rng(5))
+    taller = replace(opt, z=2 * opt.z)
+    reused, _ = estimator.run(replace(cfg, opt=taller), 64, np.random.default_rng(5))
+    fresh, _ = estimator.run(estimator.Config(taller, *view, ref=0.25), 64, np.random.default_rng(5))
+    np.testing.assert_array_equal(reused, fresh)
+    assert cfg.shells is None

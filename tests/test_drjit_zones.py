@@ -18,7 +18,7 @@ from gmc.geometry import Shells
 from gmc.guide import CHI_NODES, H_NODES, Guide, N_AZ, strata
 from gmc.scene import line_of_sight
 from gmc_drjit.zones.estimator import Stream, Tracer, collision_mass, event_cdf, node_edges, optical_step
-from gmc_drjit.zones.geometry import Atmosphere, Ray, move
+from gmc_drjit.zones.geometry import Atmosphere, LaneRay, Ray, move
 from gmc_drjit.zones.guide import Guide as SectorGuide
 from gmc_drjit.zones.guide import tangent_frame
 from gmc_drjit.zones.phase import Phase
@@ -76,6 +76,20 @@ def test_shells_and_solar_shadow(B, opt):
     np.testing.assert_allclose(trans, want, rtol=0., atol=1e-5)
     print('shell maxima ds,length,invert,tau,trans', np.max(abs(ds-ref.len)), np.max(abs(dt)),
           np.max(abs(np.asarray(t)-want_t)), np.max(abs(tau-tc[:, -1])), np.max(abs(trans-want)))
+
+
+def test_lane_flight_prefix(B, opt):
+    # Include exact boundaries, a zero-length flight, tangencies, and both sides of the horizon.
+    h = np.repeat(opt.z, 5)
+    mu = np.tile([1., 0., -1., -.03, .42], len(opt.z))
+    mu[3::5] = -np.sqrt(h[3::5] * (2 * opt.radius + h[3::5])) / (opt.radius + h[3::5])
+    args = B.Array3f(0, 0, 1), B.Float(h), B.Array3f(B.Float(np.sqrt(1 - mu**2)), 0, B.Float(mu))
+    atm = Atmosphere(B, opt)
+    base = LaneRay(atm, *args)
+    fast = LaneRay(atm, *args, skip_empty_prefix=True)
+    assert np.asarray(fast.start).max() == base.width - 1
+    for a, b in zip(base.totals(), fast.totals(), strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
 
 
 def wrong(opt, seed=913):

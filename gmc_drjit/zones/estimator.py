@@ -84,8 +84,12 @@ def node_edges(ray, m, n):
 
 
 class Tracer:
-    """Upload immutable optics and guide once. Input is a gmc.estimator.Config."""
-    def __init__(self, cfg, backend='llvm'):
+    """Upload immutable optics and guide once. Input is a gmc.estimator.Config.
+
+    The lane loops start each flight at the first shell of nonzero length (skip_empty_prefix). Scores are
+    byte-identical to the plain loops; pass False to get those. Wavefront ignores this option.
+    """
+    def __init__(self, cfg, backend='llvm', *, skip_empty_prefix=True):
         # Keep a deep copy (optics and guide included): the checks below and the uploaded tables describe these
         # settings, so later changes to the caller's objects must not reach run().
         cfg = copy.deepcopy(cfg)
@@ -121,6 +125,7 @@ class Tracer:
         B = self.B = importlib.import_module('drjit.' + backend)
         self.backend = backend
         self.cfg = cfg
+        self.skip_empty_prefix = skip_empty_prefix
         self.atm = Atmosphere(B, cfg.opt)
         self.phase = Phase(B, cfg.opt)
         self.guide = Guide(B, cfg.guide) if cfg.guide is not None else None
@@ -208,7 +213,7 @@ class Tracer:
         cfg, B, atm, phase, guide = self.cfg, self.B, self.atm, self.phase, self.guide
         n, half, sun = cfg.nodes, cfg.nodes // 2, self.sun
         rng = Stream(B, seed, path_id, depth)
-        ray = LaneRay(atm, up, h, d)
+        ray = LaneRay(atm, up, h, d, skip_empty_prefix=self.skip_empty_prefix)
         total_tau, total_mass = ray.totals()
         by_mass = ray.invert_masses(total_mass, half)
         inv_half = B.Float(1.0) / half
@@ -272,7 +277,7 @@ class Tracer:
             return (s + 1, hi, cur_j, cur_e, next_e, before_tau, *next_vol, *next_analog, *next_g)
 
         loop_out = dr.while_loop(
-            (B.UInt(0), B.Float(0), B.UInt(0), ray.edge(B.UInt(0)), ray.edge(B.UInt(1)), B.Float(0),
+            (B.UInt(0), B.Float(0), ray.start, ray.edge(ray.start), ray.edge(ray.start + 1), B.Float(0),
              *init_vol, *init_analog, *init_g),
             lambda s, *_: s < n,
             stratum_step, mode='symbolic', label='lane strata')

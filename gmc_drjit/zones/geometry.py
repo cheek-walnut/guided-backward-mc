@@ -212,12 +212,15 @@ class Ray:
 
 class LaneRay:
     """Per-lane spherical shell traversal without cross-lane or per-shell buffers."""
-    def __init__(self, atm, up, h, d):
+    def __init__(self, atm, up, h, d, *, skip_empty_prefix=False):
         self.B, self.atm, self.n = atm.B, atm, atm.n
         self.h = h
         self.b = (atm.radius + h) * dr.dot(up, d)
         self.length, self.ground = atm.bounds(h, self.b)
         self.width = 2 * self.n + 1
+        # Reuse the cursor's half-open ownership at distance zero. All
+        # preceding edges clip to zero, including on a zero-length flight.
+        self.start = self.shell(self.B.Float(0)) if skip_empty_prefix else self.B.UInt(0)
 
     def layer(self, j):
         return dr.select(j < self.n, self.n - 1 - j, dr.maximum(j, self.n + 1) - self.n - 1)
@@ -235,7 +238,6 @@ class LaneRay:
 
     def totals(self):
         B = self.B
-        e0 = self.edge(B.UInt(0))
 
         def step(j, prev_e, tau, mass):
             next_e = self.edge(j + 1)
@@ -247,7 +249,7 @@ class LaneRay:
             return j + 1, next_e, tau + ext * ds, mass + sca * ds
 
         _, _, total_tau, total_mass = dr.while_loop(
-            (B.UInt(0), e0, B.Float(0), B.Float(0)),
+            (self.start, self.edge(self.start), B.Float(0), B.Float(0)),
             lambda j, prev_e, tau, mass: j < self.width,
             step, mode='symbolic', label='lane ray totals')
         return total_tau, total_mass
@@ -256,7 +258,6 @@ class LaneRay:
         B = self.B
         inv_denom = B.Float(1.0) / (half + 1)
         targets = tuple(total_mass * ((B.Float(r) + 1) * inv_denom) for r in range(half))
-        e0 = self.edge(B.UInt(0))
         init_cuts = tuple(B.Float(-1.) for _ in range(half))
 
         def step(j, prev_e, cum_mass, *cuts):
@@ -274,7 +275,7 @@ class LaneRay:
             return (j + 1, next_e, new_mass, *new_cuts)
 
         res = dr.while_loop(
-            (B.UInt(0), e0, B.Float(0), *init_cuts),
+            (self.start, self.edge(self.start), B.Float(0), *init_cuts),
             lambda j, prev_e, cum_mass, *cuts: (j < self.width) & (cuts[-1] < 0.),
             step, mode='symbolic', label='lane ray invert masses')
         return res[3:]

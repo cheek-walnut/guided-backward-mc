@@ -378,6 +378,23 @@ def test_sunlight_lane_and_refill_variants(llvm_threads, opt, guide):
         assert set(rf_st['lane_segs_quantiles']) == {'p10', 'p50', 'p90', 'max'}
 
 
+# Tracer turns the shell-loop shortcuts on by default. Each must stay byte-identical to the plain loops.
+PLAIN = {'skip_empty_prefix': False}
+
+
+def test_shell_shortcuts_byte_exact(llvm_threads, opt, guide):
+    for sza in (96., 102.):
+        cfg = config(opt, guide, sza)
+        args = (2048, 4099, 37)
+        baseline = Tracer(cfg, **PLAIN).run(*args)
+        assert np.count_nonzero(baseline[0][:, 0]) > 30
+        for name in PLAIN:
+            assert_lane_byte_exact(*baseline, *Tracer(cfg, **{**PLAIN, name: True}).run(*args))
+        every = Tracer(cfg)
+        for mode in ('symbolic', 'chunked:2', 'refill:31'):
+            assert_lane_byte_exact(*baseline, *every.run(*args, loop=mode, validate=True))
+
+
 def test_no_skip_zero_shells_byte_exact(llvm_threads, opt, guide):
     cfg = config(opt, guide, 102.)
     tr = Tracer(cfg)

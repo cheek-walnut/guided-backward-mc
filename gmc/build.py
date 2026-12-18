@@ -36,6 +36,8 @@ def key(opt, kind, nodes=BAKE_NODES):
         h.update(f'{name}={float(getattr(opt, name))!r}'.encode())
     for name in ('EL_EDGES', 'H_NODES', 'CHI_NODES'):
         h.update(np.ascontiguousarray(getattr(guide_mod, name), dtype='f8').tobytes())
+    if opt.z[0] < 0:  # fields baked when the shadow started at height zero must not be reused
+        h.update(b'shadow from the lowest level')
     h.update(f'N_AZ={guide_mod.N_AZ} kind={_HASH_TOKENS[kind]} passes={PASSES[kind]} nodes={nodes} v={VERSION}'.encode())
     return h.hexdigest()
 

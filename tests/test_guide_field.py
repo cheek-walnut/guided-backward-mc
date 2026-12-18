@@ -29,6 +29,16 @@ def test_cache_key_covers_every_input_of_the_bake(opt):
     assert build.key(opt, 'first', nodes=8) != base
 
 
+def test_cache_key_separates_atmospheres_whose_shadow_moved():
+    """Fields baked by 0.3.1 stay valid from level zero up. Below it their solar shadow was wrong."""
+    simple = optics.Optics(z=np.array([0., 1., 4.]), ext=np.array([.5, .25]), sca=np.array([[.25, .125, 0.], [.125, 0., 0.]]),
+                           mu=np.array([-1., 0., 1.]), p11=np.ones((2, 3)), cdf=np.tile([0., .5, 1.], (2, 1)),
+                           albedo=.25, depol=.03125, radius=6371., wavelength_nm=550.)
+    assert build.key(simple, 'guided-5pass') == '1731eb2221cfc3e7ac8768b47f52789162b1143588d29accf4514eec12c9cd61'
+    lowered = dataclasses.replace(simple, z=np.array([-1., 1., 4.]))
+    assert build.key(lowered, 'guided-5pass') != 'ca511144c6960ba820260a5e6c46eab3b187a3b395205c63f6c9f63af2995acb'
+
+
 def test_cache_key_changes_with_the_guide_grid(opt, monkeypatch):
     base = build.key(opt, 'first')
     monkeypatch.setattr(guide_module, 'N_AZ', guide_module.N_AZ + 1)

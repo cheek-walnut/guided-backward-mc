@@ -3,11 +3,11 @@
 ## Unreleased
 
 The lane loops of the zones tracer take four shortcuts through the atmospheric shells, which matter most for atmospheres with many layers.
-They are on by default and leave every score unchanged byte for byte; `Tracer` accepts `skip_empty_prefix`, `stream_masses`, `packet_cursor` and `packet_sun` as keywords to switch each of them off. [Performance](PERFORMANCE.md) still gives the 0.3.1 timings.
+They are on by default and leave every score unchanged byte for byte for levels at least 3 cm apart; `Tracer` accepts `skip_empty_prefix`, `stream_masses`, `packet_cursor` and `packet_sun` as keywords to switch each of them off. [Performance](PERFORMANCE.md) still gives the 0.3.1 timings.
 
 Fixes:
 
-- The NumPy estimator cast the solar shadow from the sphere at height zero. An atmosphere whose lowest level lies below zero lost part of its twilight; the shadow now starts at the lowest level. Atmospheres that start at 0 km are unaffected.
+- The NumPy estimator cast the solar shadow from the sphere at height zero. An atmosphere whose lowest level lies below zero lost part of its twilight; the shadow now starts at the lowest level. Atmospheres that start at 0 km or above are unaffected. Sweep cells of an affected atmosphere need a fresh output directory, because a resumed sweep reads old cells back; its guides are built anew.
 - `gmc.estimator.run` stored the shells of its first run in the caller's `Config`, and a copy of that `Config` with other levels kept using them. The `Config` is now left as it was.
 - The zones path range check could wrap for NumPy integers and reuse random streams. `count` and `offset` must now be integers.
 - `Tracer` now checks the optical coefficients again when it copies the `Config`, and rejects guides with negative radiance (`E_DRJIT_GUIDE`).

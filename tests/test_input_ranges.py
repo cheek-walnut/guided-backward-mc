@@ -101,6 +101,7 @@ def test_state_luminance_weights_each_seed_spectrum_and_reports_progress(tmp_pat
 @pytest.mark.parametrize('content', [None, 'not json', {}, {'states': {'sample': {'weights': [[0, 1.0], [0, 1.0]]}}},
                                      {'states': {'sample': {'weights': [[0, 1.0]], 'solar': [1.0]}}},
                                      {'states': {'sample': {'weights': [[0, 1.0], [0, 1.0]], 'solar': [1.0]}}},
+                                     {'states': {'sample': {'weights': [[[1, 1], [1, 1]]] * 2, 'solar': [[1, 1]] * 2}}},
                                      {'states': {'sample': {'weights': [[0, 1.0], [0, 1.0]], 'solar': [1.0, float('nan')]}}}])
 def test_unusable_state_export_is_reported_before_transport(tmp_path, monkeypatch, capsys, content):
     """A missing, malformed or short export must stop with E_EXPORT before any cell runs."""

@@ -125,6 +125,7 @@ The guide labels below are command-line values and output directory names. [Swee
 |---|---|
 | `unguided` | Segment estimator without a guide. |
 | `guided-1pass` | Guide built from direct light followed by one projection and another integration. |
+| `guided-3pass` | Same construction with three projections. |
 | `guided-5pass` | Same construction with five projections. |
 | `guided-10pass` | Same construction with ten projections. |
 | `engine-moments` | Historical deep check with a separately supplied engine-moment field. |

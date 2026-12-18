@@ -92,7 +92,7 @@ The direct segment score integrates to its physical value in expectation.
 Iteration recovers the scattering series for finite expected radiance.
 An engine field can therefore change sampling variance without changing the expected intensity. [Historical field reader](bin/deep_check.py) · [Historical weights](historical/estimator.py) · [Tests with deliberately inaccurate guides](tests/test_estimator.py)
 
-The guided sweep sets its roulette scale $R$ to the guide radiance in the initial view.
+The guided sweep sets its roulette scale $R$ to the guide radiance in the initial view, or to 0.25 where that radiance is zero.
 Its default survival probability is $r=\mathrm{clip}(a_I(L_{\rm guide}+0.001R)/R,0.05,1)$ after the event.
 The unguided sweep uses $r=\mathrm{clip}(a_I/0.25,0.05,1)$.
 The current estimator raises an error if a path survives the default limit of 400 events. [Sweep parameters](bin/sweep.py) · [Survival law and limit](gmc/estimator.py)
@@ -118,7 +118,7 @@ This code applies these ideas with a guide built from its own single-scattering 
 
 The zones tracer uses the same stratified direct score, single event distribution, mixture of phase and guide directions, and Russian roulette as NumPy with `mode='segment'`.
 The guide affects only the sampling probabilities.
-Zones evaluates the phase function once for each of twelve groups of guide cells, at the mean guide direction of the group, and then picks a cell inside the group by its guide radiance alone; NumPy evaluates it at every cell centre.
+Zones evaluates the phase function once for each of twelve groups of guide cells, at the mean guide direction of the group, and then picks a cell inside the group by its guide radiance times its solid angle; NumPy evaluates it at every cell centre.
 Zones also turns the event, direction and roulette probabilities into integer counts out of 2²³ and divides by the counts it used, so both tracers estimate the same radiance, with a different variance per path when a guide is used.
 Zones traces paths in float32 and NumPy traces them in float64.
 

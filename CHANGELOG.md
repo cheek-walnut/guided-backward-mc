@@ -11,6 +11,8 @@ Fixes:
 - `gmc.estimator.run` stored the shells of its first run in the caller's `Config`, and a copy of that `Config` with other levels kept using them. The `Config` is now left as it was.
 - The zones path range check could wrap for NumPy integers and reuse random streams. `count` and `offset` must now be integers.
 - `Tracer` now checks the optical coefficients again when it copies the `Config`, and rejects guides with negative radiance (`E_DRJIT_GUIDE`).
+- `sweep.py` gave views less than 0.01° apart the same random stream, and refused or overwrote views that differ after the sixth digit. Views off the 0.01° grid now enter the key and the file name exactly; keys and names on the grid are unchanged.
+- `state_case.py` rejects an export whose solar irradiances do not match the colour weights, `speed.py summarize` rejects a file without rows, and `e3.py --collect` rejects `--stream`, which it ignored.
 - `run_rays` rejects `up` and `d` that are not unit vectors (`E_DIRECTION`), `line_of_sight` rejects angles that are not finite (`E_VIEW`), and every `Optics` needs a finite positive radius (`E_OPTICS`). These inputs gave wrong or zero radiances before.
 
 `gmc_drjit.zones.estimator` now holds only `Tracer` and `DEFAULT_LOOP`; its internal functions moved to `segment`, `loops`, `bookkeeping` and `settings` beside it.

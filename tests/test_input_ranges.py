@@ -23,6 +23,13 @@ def test_observer_must_be_inside_the_atmosphere(opt, z_obs, ok):
             line_of_sight(opt, 93, z_obs=z_obs)
 
 
+@pytest.mark.parametrize('angles', [(float('nan'), 20., 0.), (93., float('inf'), 0.), (93., 20., float('nan'))])
+def test_view_angles_must_be_finite(opt, angles):
+    sza, el, az = angles
+    with pytest.raises(ValueError, match='E_VIEW'):
+        line_of_sight(opt, sza, view_el=el, view_az=az)
+
+
 @pytest.mark.parametrize('field, value', [('albedo', -0.5), ('albedo', 1.5), ('depol', 1.2)])
 def test_surface_and_depolarisation_ranges(opt, field, value):
     with pytest.raises(ValueError, match='E_OPTICS'):

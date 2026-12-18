@@ -13,6 +13,8 @@ def line_of_sight(opt, sza, z_obs=0.1, view_el=20.25, view_az=0.5):
     """Returns (sun, x0, d0): unit vector towards the sun, observer position (km), unit view direction."""
     if not opt.z[0] <= z_obs <= opt.z[-1]:
         raise ValueError(f'E_OBSERVER: z_obs={z_obs} km lies outside the atmosphere levels [{opt.z[0]}, {opt.z[-1]}] km')
+    if not np.isfinite([sza, view_el, view_az]).all():
+        raise ValueError(f'E_VIEW: angles must be finite, got sza={sza}, view_el={view_el}, view_az={view_az}')
     s, e, a = np.deg2rad(sza), np.deg2rad(view_el), np.deg2rad(view_az)
     sun = np.array([np.sin(s), 0.0, np.cos(s)])
     x0 = np.array([0.0, 0.0, opt.radius + z_obs])

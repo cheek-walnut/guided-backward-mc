@@ -21,6 +21,8 @@ from .sampling import TICKS, boundary, choose, choose_lane, lane_block_sum, row_
 DEFAULT_LOOP = 'refill:65536'
 FLOAT32_TINY = float(np.finfo(np.float32).tiny)  # smallest normal float32
 
+UNIT_TOLERANCE = 1e-5  # of a squared length; float32 rounding of a unit vector stays below 1e-6
+
 
 class Stream:
     """Counter-based random numbers keyed by path, depth and quadrature stratum."""
@@ -389,6 +391,10 @@ class Tracer:
             raise ValueError('E_REF: expected a finite per-path reference of at least the smallest normal float32')
         if not dr.all((h >= self.cfg.opt.z[0]) & (h < self.cfg.opt.z[-1])):
             raise ValueError('E_OBSERVER: expected altitude inside the optical atmosphere')
+        # The shell roots and phase angles assume unit vectors; another length gives a finite but wrong radiance.
+        for name, vector in (('up', up), ('d', d)):
+            if not dr.all(dr.abs(dr.squared_norm(vector) - 1) < UNIT_TOLERANCE):
+                raise ValueError(f'E_DIRECTION: expected unit vectors in {name}')
         floor = ref * (self.cfg.floor / self.cfg.ref) if floor is None else B.Float(floor)
         if not dr.all(dr.isfinite(floor)):
             raise ValueError('E_FLOOR: expected a finite per-path roulette floor')

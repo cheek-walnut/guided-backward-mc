@@ -630,6 +630,14 @@ def test_backend_and_seed_rejected(B, opt):
             tracer.run_rays(tracer.up0, tracer.h0, tracer.d0, ref, 7, floor=floor, count=8)
 
 
+@pytest.mark.parametrize('scale', [0., 1.001, np.nan])
+def test_directions_must_be_unit_vectors(B, opt, scale):
+    tracer = Tracer(estimator.Config(opt, *line_of_sight(opt, 96)))
+    for up, d in ((tracer.up0 * scale, tracer.d0), (tracer.up0, tracer.d0 * scale)):
+        with pytest.raises(ValueError, match='E_DIRECTION'):
+            tracer.run_rays(up, tracer.h0, d, 1., 7, count=8)
+
+
 def test_path_id_range_guard(B, opt):
     tracer = Tracer(estimator.Config(opt, *line_of_sight(opt, 96)))
 

@@ -61,7 +61,7 @@ def checked_rays(cfg, up, h, d, ref, floor, count, seed, offset):
         raise ValueError('E_OBSERVER: expected altitude inside the optical atmosphere')
     # The shell roots and phase angles assume unit vectors; another length gives a finite but wrong radiance.
     for name, vector in (('up', up), ('d', d)):
-        if not dr.all(dr.abs(dr.squared_norm(vector) - 1) < UNIT_TOLERANCE):
+        if dr.width(vector) and not dr.all(dr.abs(dr.squared_norm(vector) - 1) < UNIT_TOLERANCE):
             raise ValueError(f'E_DIRECTION: expected unit vectors in {name}')
     if not dr.all(dr.isfinite(floor)):
         raise ValueError('E_FLOOR: expected a finite per-path roulette floor')

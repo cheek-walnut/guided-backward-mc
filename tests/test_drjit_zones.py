@@ -584,8 +584,11 @@ def test_config_is_copied(B, opt):
 
 @pytest.mark.parametrize('loop', ['wavefront', 'symbolic', 'chunked:4', 'refill:64'])
 def test_zero_paths(B, opt, loop):
-    scores, stats = Tracer(estimator.Config(opt, *line_of_sight(opt, 96))).run(0, 7, loop=loop)
+    tracer = Tracer(estimator.Config(opt, *line_of_sight(opt, 96)))
+    scores, stats = tracer.run(0, 7, loop=loop)
     assert scores.shape == (0, 6) and scores.dtype == np.float32 and stats['segments'] == 0
+    empty = B.Array3f(np.empty((3, 0), np.float32))
+    assert tracer.run_rays(tracer.up0, tracer.h0, empty, 1., 7, count=0, loop=loop)[0].shape == (0, 6)
 
 
 @pytest.mark.parametrize('invalid', ['type', 'frame', 'L', 'C', 'ne', 'overflow', 'large L', 'large C', 'negative L'])

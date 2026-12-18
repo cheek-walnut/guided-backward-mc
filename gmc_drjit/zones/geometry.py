@@ -62,7 +62,7 @@ def _shell_packets(B, heights, ext, width):
 
 
 class Atmosphere:
-    def __init__(self, backend, opt, *, packet_cursor=False):
+    def __init__(self, backend, opt, *, packet_cursor=False, packet_sun=False):
         self.B = backend
         self.radius = opt.radius
         self.z = backend.Float(opt.z)
@@ -70,6 +70,7 @@ class Atmosphere:
         self.ext = backend.Float(opt.ext)
         self.sca = backend.Float(opt.sca_total)
         self.bottom, self.top = opt.z[0], opt.z[-1]
+        self.solar_packets = _shell_packets(backend, opt.z[1:], opt.ext, 4) if packet_sun else None
         self.cursor_packets = None
         if packet_cursor:
             # Cursor j already holds edges j and j+1. Each advance consumes
@@ -126,11 +127,21 @@ class Atmosphere:
         near = dr.select(start == 0, dr.clip(near0, 0., length), t_tan)
         far = dr.select(start == 0, dr.clip(far0, 0., length), t_tan)
 
-        def step(i, inner_near, inner_far, tau):
-            lo, hi, _ = roots(h, b, read(self.z, i + 1), self.radius)
+        def accumulate(inner_near, inner_far, tau, z, ext):
+            lo, hi, _ = roots(h, b, z, self.radius)
             lo, hi = dr.clip(lo, 0., length), dr.clip(hi, 0., length)
             ds = dr.maximum(inner_near - lo, 0.) + dr.maximum(hi - inner_far, 0.)
-            return i + 1, lo, hi, dr.fma(ds, read(self.ext, i), tau)
+            return lo, hi, dr.fma(ds, ext, tau)
+
+        def step(i, inner_near, inner_far, tau):
+            if self.solar_packets is None:
+                return i + 1, *accumulate(inner_near, inner_far, tau, read(self.z, i + 1), read(self.ext, i))
+            zs, exts = (dr.gather(self.B.Array4f, table, i) for table in self.solar_packets)
+            # Keep the scalar FMA order. Past the top, padding repeats the
+            # last edge with zero extinction.
+            for z, ext in zip(zs, exts, strict=True):
+                inner_near, inner_far, tau = accumulate(inner_near, inner_far, tau, z, ext)
+            return i + 4, inner_near, inner_far, tau
 
         _, _, _, tau = dr.while_loop(
             (start, near, far, self.B.Float(0)),

@@ -363,6 +363,9 @@ def test_sunlight_lane_and_refill_variants(llvm_threads, opt, guide):
     mask_np = rng.random(m) > 0.4
     got_masked = np.asarray(atm.sunlight_lane(up, hv, sv, active=B.Bool(mask_np)))
     assert np.where(mask_np, ref_sun, np.float32(0.0)).tobytes() == got_masked.tobytes()
+    packed = Atmosphere(B, opt, packet_sun=True)
+    assert np.asarray(packed.sunlight_lane(up, hv, sv)).tobytes() == ref_sun.tobytes()
+    assert np.asarray(packed.sunlight_lane(up, hv, sv, active=B.Bool(mask_np))).tobytes() == got_masked.tobytes()
 
     # Refill with unguided + nodes=8, and guide_orders=1
     sun, x0, d0 = line_of_sight(opt, 102.)
@@ -379,7 +382,7 @@ def test_sunlight_lane_and_refill_variants(llvm_threads, opt, guide):
 
 
 # Tracer turns the shell-loop shortcuts on by default. Each must stay byte-identical to the plain loops.
-PLAIN = {'skip_empty_prefix': False, 'stream_masses': False, 'packet_cursor': False}
+PLAIN = {'skip_empty_prefix': False, 'stream_masses': False, 'packet_cursor': False, 'packet_sun': False}
 
 
 def test_shell_shortcuts_byte_exact(llvm_threads, opt, guide):

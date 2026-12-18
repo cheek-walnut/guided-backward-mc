@@ -87,12 +87,12 @@ class Tracer:
     """Upload immutable optics and guide once. Input is a gmc.estimator.Config.
 
     The lane loops start each flight at the first shell of nonzero length (skip_empty_prefix), find the
-    equal-mass cuts one after another (stream_masses) and advance the shell cursor of the strata in pairs
-    (packet_cursor). Scores are byte-identical to the plain loops; pass False to get those. Wavefront ignores
-    these options.
+    equal-mass cuts one after another (stream_masses), advance the shell cursor of the strata in pairs
+    (packet_cursor) and sum solar columns four shells at a time (packet_sun). Scores are byte-identical to the
+    plain loops; pass False to get those. Wavefront ignores these options.
     """
     def __init__(self, cfg, backend='llvm', *, skip_empty_prefix=True, stream_masses=True,
-                 packet_cursor=True):
+                 packet_cursor=True, packet_sun=True):
         # Keep a deep copy (optics and guide included): the checks below and the uploaded tables describe these
         # settings, so later changes to the caller's objects must not reach run().
         cfg = copy.deepcopy(cfg)
@@ -130,7 +130,7 @@ class Tracer:
         self.cfg = cfg
         self.skip_empty_prefix = skip_empty_prefix
         self.stream_masses = stream_masses
-        self.atm = Atmosphere(B, cfg.opt, packet_cursor=packet_cursor)
+        self.atm = Atmosphere(B, cfg.opt, packet_cursor=packet_cursor, packet_sun=packet_sun)
         self.phase = Phase(B, cfg.opt)
         self.guide = Guide(B, cfg.guide) if cfg.guide is not None else None
         self.sun = B.Array3f(cfg.sun)

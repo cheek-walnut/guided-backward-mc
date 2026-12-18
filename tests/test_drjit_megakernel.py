@@ -220,22 +220,22 @@ def test_paired_even_nodes(llvm_threads, opt, guide, nodes):
 
 
 def test_lane_efficiency_metric(llvm_threads, opt, guide):
-    from gmc_drjit.zones.estimator import _summarize_lane_segs, _warp_issued
+    from gmc_drjit.zones.bookkeeping import summarize_lane_segs, warp_issued
 
     # Exact hand-checked useful / issued on 2 full warps of 32 + 1 tail warp of 4 lanes
     g0 = np.ones(32, dtype=np.uint32)                  # useful = 32, issued = 32 * 1 = 32
     g1 = np.array([1] * 31 + [5], dtype=np.uint32)     # useful = 36, issued = 32 * 5 = 160
     g2 = np.array([2, 2, 2, 4], dtype=np.uint32)       # useful = 10, issued = 32 * 4 = 128
     combined = np.concatenate([g0, g1, g2])
-    issued = _warp_issued(combined)
+    issued = warp_issued(combined)
     assert issued == 32 + 160 + 128 == 320
     assert np.isclose(int(combined.sum()) / issued, 78 / 320)
-    assert _warp_issued(np.zeros(32, dtype=np.uint32)) == 0
-    assert _warp_issued(np.array([], dtype=np.uint32)) == 0
+    assert warp_issued(np.zeros(32, dtype=np.uint32)) == 0
+    assert warp_issued(np.array([], dtype=np.uint32)) == 0
 
     # GPU backends report useful / issued; LLVM reports None (packet execution)
-    st_gpu = _summarize_lane_segs([combined], 'metal')
-    st_llvm = _summarize_lane_segs([combined], 'llvm')
+    st_gpu = summarize_lane_segs([combined], 'metal')
+    st_llvm = summarize_lane_segs([combined], 'llvm')
     assert np.isclose(st_gpu['lane_efficiency'], 78 / 320)
     assert st_llvm['lane_efficiency'] is None and st_llvm['segments'] == 78
 
@@ -317,7 +317,7 @@ def test_refill_per_path_inputs_small_counts_and_max_events(llvm_threads, opt, g
 
 
 def test_assignment_validation_and_multi_mode_check(llvm_threads, opt, guide):
-    from gmc_drjit.zones.estimator import _check_assignment
+    from gmc_drjit.zones.bookkeeping import check_assignment
 
     cfg = config(opt, guide, 102.)
     tr = Tracer(cfg)
@@ -331,18 +331,18 @@ def test_assignment_validation_and_multi_mode_check(llvm_threads, opt, guide):
         else:
             assert_lane_byte_exact(first_lane[0], first_lane[1], ms, mst)
 
-    # Fault injection on _check_assignment: ticket counter mismatch, missing visit, duplicate visit
-    _check_assignment(np.ones(8, dtype=np.uint32), 8, ctr=np.array([12], dtype=np.uint32), n_lanes=4)
+    # Fault injection on check_assignment: ticket counter mismatch, missing visit, duplicate visit
+    check_assignment(np.ones(8, dtype=np.uint32), 8, ctr=np.array([12], dtype=np.uint32), n_lanes=4)
     with pytest.raises(RuntimeError, match='E_VALIDATE_TICKETS'):
-        _check_assignment(np.ones(8, dtype=np.uint32), 8, ctr=np.array([11], dtype=np.uint32), n_lanes=4)
+        check_assignment(np.ones(8, dtype=np.uint32), 8, ctr=np.array([11], dtype=np.uint32), n_lanes=4)
     missing = np.ones(8, dtype=np.uint32)
     missing[3] = 0
     with pytest.raises(RuntimeError, match='E_VALIDATE_VISITS.*unvisited=1'):
-        _check_assignment(missing, 8, ctr=np.array([12], dtype=np.uint32), n_lanes=4)
+        check_assignment(missing, 8, ctr=np.array([12], dtype=np.uint32), n_lanes=4)
     dup = np.ones(8, dtype=np.uint32)
     dup[5] = 2
     with pytest.raises(RuntimeError, match='E_VALIDATE_VISITS.*multi_visited=1'):
-        _check_assignment(dup, 8, ctr=np.array([12], dtype=np.uint32), n_lanes=4)
+        check_assignment(dup, 8, ctr=np.array([12], dtype=np.uint32), n_lanes=4)
 
 
 def test_sunlight_lane_and_refill_variants(llvm_threads, opt, guide):

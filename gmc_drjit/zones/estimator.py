@@ -11,6 +11,7 @@ from gmc.estimator import ORDERS
 from gmc.geometry import Shells
 from gmc.guide import Guide as SphericalGuide
 from gmc.optics import validate_coefficients
+from .bookkeeping import accumulate_scores, check_assignment, parse_loop, summarize_lane_segs
 from .geometry import Atmosphere, LaneRay, Ray, below, first, lane, move, read
 from .guide import Guide
 from .phase import FOUR_PI, Phase, rotate
@@ -381,7 +382,7 @@ class Tracer:
         Path i uses Philox counter offset+i. With no explicit floor, preserve the
         configuration's floor/ref ratio for each input ray.
         """
-        mode, chunk_steps = _parse_loop(loop)
+        mode, chunk_steps = parse_loop(loop)
         if metrics not in (True, False, 'deferred'):
             raise ValueError(f'E_METRICS: expected True, False, or "deferred", got {metrics!r}')
         B = self.B
@@ -517,7 +518,7 @@ class Tracer:
             vol, gnd, ground, (new_up, new_h, dn, new_row), keep = self._segment_lane(
                 path_id, up_s, h_s, d_s, row_s, na_s, seed, depth_s, ref, floor,
                 skip_zero_shells=skip_zero_shells)
-            s0, s1, s2, s3, s4, s5 = _accumulate_scores(ng_s, na_s, vol, gnd, s0, s1, s2, s3, s4, s5)
+            s0, s1, s2, s3, s4, s5 = accumulate_scores(ng_s, na_s, vol, gnd, s0, s1, s2, s3, s4, s5)
             depth_next = depth_s + 1
             if visits is not None:
                 done = (~keep) | (depth_next >= limit)
@@ -544,15 +545,15 @@ class Tracer:
         if remaining:
             raise RuntimeError(f'{remaining} paths still alive after max_events={self.cfg.max_events}')
         if visits is not None:
-            _check_assignment(visits, count, written_ids=written_ids, offset=offset_int)
+            check_assignment(visits, count, written_ids=written_ids, offset=offset_int)
         scores_np = np.column_stack([np.asarray(col) for col in scores_out])
         if metrics is False:
             return scores_np, dict(segments=None, events=None, lane_efficiency=None)
         if metrics == 'deferred':
             backend = self.backend
             return scores_np, dict(segments=None, events=None, lane_efficiency=None,
-                                   _finalize_metrics=lambda: _summarize_lane_segs([segs_out], backend))
-        return scores_np, _summarize_lane_segs([segs_out], self.backend)
+                                   _finalize_metrics=lambda: summarize_lane_segs([segs_out], backend))
+        return scores_np, summarize_lane_segs([segs_out], self.backend)
 
     def _run_chunked(self, up, h, d, ref, floor, count, seed, offset, chunk_steps,
                      *, validate=False, skip_zero_shells=True, metrics=True):
@@ -589,7 +590,7 @@ class Tracer:
                 vol, gnd, ground, (new_up, new_h, dn, new_row), keep = self._segment_lane(
                     path_id, up_s, h_s, d_s, row_s, na_s, seed, depth_s, ref_c, floor_c,
                     skip_zero_shells=skip_zero_shells)
-                s0, s1, s2, s3, s4, s5 = _accumulate_scores(ng_s, na_s, vol, gnd, s0, s1, s2, s3, s4, s5)
+                s0, s1, s2, s3, s4, s5 = accumulate_scores(ng_s, na_s, vol, gnd, s0, s1, s2, s3, s4, s5)
                 return (new_up, new_h, dn, new_row, na_s + B.UInt(~ground), ng_s + B.UInt(ground),
                         depth_s + 1, keep, s0, s1, s2, s3, s4, s5, segs_s + 1)
 
@@ -624,15 +625,15 @@ class Tracer:
         else:
             raise RuntimeError(f'{dr.width(idx)} paths still alive after max_events={self.cfg.max_events}')
         if visits is not None:
-            _check_assignment(visits, count, written_ids=written_ids, offset=offset_int)
+            check_assignment(visits, count, written_ids=written_ids, offset=offset_int)
         scores_np = np.column_stack([np.asarray(col) for col in scores])
         if metrics is False:
             return scores_np, dict(segments=None, events=None, lane_efficiency=None)
         if metrics == 'deferred':
             backend = self.backend
             return scores_np, dict(segments=None, events=None, lane_efficiency=None,
-                                   _finalize_metrics=lambda: _summarize_lane_segs(segs_chunks, backend))
-        return scores_np, _summarize_lane_segs(segs_chunks, self.backend)
+                                   _finalize_metrics=lambda: summarize_lane_segs(segs_chunks, backend))
+        return scores_np, summarize_lane_segs(segs_chunks, self.backend)
 
     def _run_refill(self, up, h, d, ref, floor, count, seed, offset, max_lanes,
                     *, validate=False, skip_zero_shells=True, metrics=True):
@@ -709,7 +710,7 @@ class Tracer:
                 vol, gnd, ground, (new_up, new_h, dn, new_row), keep = self._segment_lane(
                     path_id_t, up_t, h_t, d_t, row_t, na_t, seed, depth_t, ref_arg, floor_arg,
                     skip_zero_shells=skip_zero_shells)
-                t0, t1, t2, t3, t4, t5 = _accumulate_scores(ng_t, na_t, vol, gnd, t0, t1, t2, t3, t4, t5)
+                t0, t1, t2, t3, t4, t5 = accumulate_scores(ng_t, na_t, vol, gnd, t0, t1, t2, t3, t4, t5)
 
                 depth_next = depth_t + 1
                 hit_limit = keep & (depth_next >= limit)
@@ -765,7 +766,7 @@ class Tracer:
         if remaining:
             raise RuntimeError(f'{remaining} paths still alive after max_events={self.cfg.max_events}')
         if visits is not None:
-            _check_assignment(visits, count, ctr=ctr, n_lanes=n_lanes,
+            check_assignment(visits, count, ctr=ctr, n_lanes=n_lanes,
                               written_ids=written_ids, offset=offset_int)
         scores_np = np.column_stack([np.asarray(col) for col in scores])
         if metrics is False:
@@ -773,91 +774,9 @@ class Tracer:
         if metrics == 'deferred':
             backend = self.backend
             return scores_np, dict(segments=None, events=None, lane_efficiency=None, n_lanes=n_lanes,
-                                   _finalize_metrics=lambda: _summarize_lane_segs(
+                                   _finalize_metrics=lambda: summarize_lane_segs(
                                        [segs_out], backend, n_lanes=n_lanes))
-        return scores_np, _summarize_lane_segs([segs_out], self.backend, n_lanes=n_lanes)
-
-
-def _accumulate_scores(ng_s, na_s, vol, gnd, s0, s1, s2, s3, s4, s5):
-    vcol = dr.select(ng_s > 0, dr.select(na_s + 1 >= 3, 5, 4), dr.minimum(na_s + 1, 3))
-    gcol = dr.select(na_s >= 3, 5, 4)
-    return (
-        s0 + (vol + gnd),
-        s1 + (dr.select(vcol == 1, vol, 0.) + dr.select(gcol == 1, gnd, 0.)),
-        s2 + (dr.select(vcol == 2, vol, 0.) + dr.select(gcol == 2, gnd, 0.)),
-        s3 + (dr.select(vcol == 3, vol, 0.) + dr.select(gcol == 3, gnd, 0.)),
-        s4 + (dr.select(vcol == 4, vol, 0.) + dr.select(gcol == 4, gnd, 0.)),
-        s5 + (dr.select(vcol == 5, vol, 0.) + dr.select(gcol == 5, gnd, 0.)),
-    )
-
-
-def _check_assignment(visits, count, *, ctr=None, n_lanes=None, written_ids=None, offset=0):
-    if ctr is not None:
-        expected = count + n_lanes
-        actual = int(np.asarray(ctr)[0])
-        if actual != expected:
-            raise RuntimeError(
-                f'E_VALIDATE_TICKETS: ticket counter {actual} != expected {expected} '
-                f'(count={count}, lanes={n_lanes})')
-    v = np.asarray(visits)
-    if v.shape != (count,) or not bool((v == 1).all()):
-        unvisited = int(np.count_nonzero(v == 0))
-        multi = int(np.count_nonzero(v > 1))
-        raise RuntimeError(
-            f'E_VALIDATE_VISITS: expected every path visited once (count={count}), '
-            f'got unvisited={unvisited}, multi_visited={multi}')
-    if written_ids is not None:
-        w = np.asarray(written_ids, dtype=np.uint32)
-        expected_ids = (np.arange(count, dtype=np.uint64) + np.uint64(offset)).astype(np.uint32)
-        if w.shape != (count,) or not bool((w == expected_ids).all()):
-            bad = np.flatnonzero(w != expected_ids)
-            sample = [(int(i), int(w[i]), int(expected_ids[i])) for i in bad[:3]]
-            raise RuntimeError(
-                f'E_VALIDATE_PATH_ID: path id mismatch at {int(bad.size)} slots '
-                f'(count={count}, sample[slot,got,exp]={sample})')
-
-
-def _compute_lane_efficiency(segments, issued, backend):
-    """Return 32-lane warp efficiency on GPU backends; None on LLVM (packet execution)."""
-    if backend == 'llvm' or issued <= 0:
-        return None
-    return segments / issued
-
-
-def _summarize_lane_segs(segs_list, backend, *, n_lanes=None):
-    """Compute segment total and GPU-only warp lane efficiency from device segs buffers."""
-    segments = 0
-    issued = 0
-    arrs = [np.asarray(s) for s in segs_list]
-    for arr in arrs:
-        segments += int(arr.sum(dtype=np.uint64))
-        if backend != 'llvm':
-            issued += _warp_issued(arr)
-    lane_eff = _compute_lane_efficiency(segments, issued, backend)
-    stats = dict(segments=segments, events=segments, lane_efficiency=lane_eff)
-    if n_lanes is not None:
-        arr0 = arrs[0]
-        q10, q50, q90, qmax = (int(x) for x in np.quantile(arr0, [0.1, 0.5, 0.9, 1.0], method='nearest'))
-        stats['n_lanes'] = n_lanes
-        stats['active_lanes'] = int(np.count_nonzero(arr0))
-        stats['lane_segs_quantiles'] = dict(p10=q10, p50=q50, p90=q90, max=qmax)
-    return stats
-
-
-def _warp_issued(segs, warp=32):
-    """Return issued lane-iterations: sum over 32-lane warps of 32 * max_iters(warp)."""
-    arr = np.asarray(segs)
-    n = arr.size
-    if n == 0:
-        return 0
-    n_full = n // warp
-    issued = 0
-    if n_full:
-        full = arr[:n_full * warp].reshape(n_full, warp)
-        issued += warp * int(full.max(axis=1).sum(dtype=np.uint64))
-    if n > n_full * warp:
-        issued += warp * int(arr[n_full * warp:].max())
-    return issued
+        return scores_np, summarize_lane_segs([segs_out], self.backend, n_lanes=n_lanes)
 
 
 def _merge_cuts_lane(B, by_length, by_mass):
@@ -875,19 +794,3 @@ def _merge_cuts_lane(B, by_length, by_mass):
         n_left = n_left - dr.select(take_left, B.UInt(1), B.UInt(0))
         n_right = n_right - dr.select(take_left, B.UInt(0), B.UInt(1))
     return tuple(out)
-
-
-def _parse_loop(loop):
-    if loop in ('wavefront', 'symbolic'):
-        return loop, 0
-    if loop == 'refill':
-        return 'refill', 32768
-    if isinstance(loop, str) and loop.startswith('chunked:'):
-        tail = loop.split(':', 1)[1]
-        if tail.isdigit() and int(tail) >= 1:
-            return 'chunked', int(tail)
-    if isinstance(loop, str) and loop.startswith('refill:'):
-        tail = loop.split(':', 1)[1]
-        if tail.isdigit() and int(tail) >= 1:
-            return 'refill', int(tail)
-    raise ValueError(f'E_LOOP: expected wavefront, symbolic, chunked:K or refill[:L], got {loop!r}')

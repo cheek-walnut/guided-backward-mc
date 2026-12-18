@@ -55,7 +55,9 @@ def test_modes_and_wrong_guides_agree(opt, small_guide_grid):
         g = wrong_guide(opt, seed)
         res.append(stats(estimator.Config(guide=g, ref=1e-5, floor=1e-8, alpha_s=alpha, alpha_d=alpha, **base), 24000, 12 + seed))
     res.append(stats(estimator.Config(mode='point', ref=0.25, **base), 64000, 13))
+    assert np.all(seg[:4] > 0) and np.all(seg_se[:4] > 0)  # zero scores would agree with each other
     for mean, se in res[1:]:
+        assert np.all(mean[:4] > 0)
         z = (mean - seg) / np.sqrt(se ** 2 + seg_se ** 2 + 1e-300)
         assert np.all(np.abs(z[[0, 1, 2, 3]]) < 4), (mean, seg, z)
     # the order columns add up to the total
@@ -223,7 +225,9 @@ def test_historical_runner_agrees_with_the_current_unguided_estimator(opt, small
     guide.C = np.zeros_like(guide.C)
     guide.C[..., 0] = np.exp(rng.normal(0, 2.0, guide.C.shape[:2])) * 1e-5
     candidates.append(historical_stats(historical.Config(guide=guide, ref=1e-5, floor=1e-8, **base), m, 23))
+    assert np.all(current[:4] > 0)
     for mean, se in candidates:
+        assert np.all(mean[:4] > 0)
         z = (mean - current) / np.sqrt(se ** 2 + current_se ** 2 + 1e-300)
         assert np.all(np.abs(z[:4]) < 4), (mean, current, z)
 

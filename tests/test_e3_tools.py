@@ -88,7 +88,9 @@ def test_archived_cells_use_the_runner_columns_and_complete_grids():
         assert tuple(reader.fieldnames) == e3.CSV_FIELDS
         records = list(reader)
     groups = Counter((r['case'], float(r['sza']), int(r['stream'])) for r in records)
-    assert len(groups) == 9 and sum(groups.values()) == len(records)
+    assert groups.keys() == {('e3', 93, 0), ('e3', 96, 0), ('e3', 96, 1), ('e3', 96, 2), ('e3', 60, 0), ('e3', 80, 0),
+                             ('e3', 80, 1), ('e1', 60, 0), ('e1', 80, 0)}
+    assert all(int(r['paths']) == (2000000 if float(r['sza']) == 93 else 4000000) for r in records)
     for (case, sza, stream), count in groups.items():
         judge.settings(case, sza)
         azimuths = (10, 90, 170) if sza in (60, 80) else range(0, 181, 10)
@@ -219,11 +221,11 @@ def test_ground_cell_runner_collector_and_judge_work_together(tmp_path, capsys, 
     assert 'Compared 57 directions and judged 54' in capsys.readouterr().out  # the horizon column is set apart
 
 
-def test_collection_refuses_a_stream_choice(tmp_path, monkeypatch):
+def test_collection_refuses_a_stream_choice(tmp_path, monkeypatch, capsys):
     """Collection reads every stream, so a requested one must not be dropped silently."""
     with pytest.raises(SystemExit) as stop:
         run_e3(monkeypatch, '--collect', tmp_path, '--csv', tmp_path / 'cells.csv', '--stream', 1)
-    assert stop.value.code == 2
+    assert stop.value.code == 2 and 'choose cell collection' in capsys.readouterr().err
 
 
 @pytest.mark.parametrize('verdict, status', [('PASS', 0), ('FAIL', 1), ('INCONCLUSIVE', 3)])

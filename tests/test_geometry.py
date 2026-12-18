@@ -34,7 +34,7 @@ def test_column_matches_brute_force():
         assert abs(got[i] - brute(sh, coef, p[i], d[i], ray.length[i])) < 2e-4 * got[i] + 1e-9
     # the end point is on the ground or on the top shell
     end = np.linalg.norm(p + ray.length[:, None] * d, axis=1)
-    assert np.allclose(end, np.where(ray.ground, sh.rho[0], sh.rho[-1]), atol=1e-6)
+    assert np.allclose(end, np.where(ray.ground, sh.rho[0], sh.rho[-1]), rtol=0, atol=1e-6)
 
 
 def test_partial_and_invert_round_trip():
@@ -50,7 +50,7 @@ def test_partial_and_invert_round_trip():
     part, k = ray.partial(cum, c, t)
     assert np.all(part <= cum[:, -1:] * (1 + 1e-12) + 1e-15)
     back, _ = ray.invert(cum, c, part)
-    assert np.allclose(back, t, atol=1e-6)
+    assert np.allclose(back, t, rtol=0, atol=1e-6)
     r = np.sqrt(ray.q2[:, None] + t * t)
     lay = sh.layer[k]
     assert np.all((r >= sh.rho[lay] - 1e-6) & (r <= sh.rho[lay + 1] + 1e-6))
@@ -80,7 +80,7 @@ def test_ray_leaving_the_ground_starts_on_the_ground():
         assert not ray.ground.any()
         assert np.all(ray.len[:, sh.n] == 0.0)
         top = end + ray.length[:, None] * out
-        assert np.allclose(np.linalg.norm(top, axis=1), sh.rho[-1], atol=1e-6)
+        assert np.allclose(np.linalg.norm(top, axis=1), sh.rho[-1], rtol=0, atol=1e-6)
         if c >= 1e-3:  # the reversed ray comes back to the ground through the same layers
             back = sh.trace(top * (1 - 1e-13), -out)
             assert back.ground.all()

@@ -10,6 +10,7 @@ import sys
 import numpy as np
 import pytest
 
+from gmc import estimator
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bin'))
 import e3
@@ -56,8 +57,6 @@ def test_registered_verdicts():
 
 
 def test_missing_allocated_stream(tmp_path):
-    from argparse import Namespace
-
     csv_path = tmp_path / 'cells.csv'
     csv_path.write_text(','.join(e3.CSV_FIELDS) + '\n')
     args = Namespace(case='e3', sza=60, stream=[1], cells=csv_path)
@@ -96,3 +95,200 @@ def test_archived_cells_use_the_runner_columns_and_complete_grids():
         cells = judge.selected(records, Namespace(case=case, sza=sza, stream=[stream]))
         assert cells.keys() == {(vza, vaa, stream) for vza, vaa in product(judge.VZA, azimuths)}
         assert count == len(cells) == (57 if sza in (60, 80) else 361)
+        if case == 'e1':  # Rayleigh scattering alone gives exactly zero V
+            assert all(cell['mean'][3] == 0 and cell['se'][3] == 0 for cell in cells.values())
+
+
+def judged_rows(shift=0., spread=1., outliers=0, reference=(1., .02, .01, .005)):
+    """54 daytime cells whose standardized residuals are +-spread, optionally shifted, with some replaced by +-3."""
+    rows = []
+    sd = np.array([1e-4] * 3 + [1e-5])
+    for n in range(54):
+        z = spread if n % 2 else -spread
+        if n < outliers:
+            z = 3. if n % 2 else -3.
+        mc = np.array(reference) + (z + shift) * np.sqrt(2.) * sd
+        mc[3] *= -1.  # V is stored with the sign the Monte Carlo has before the registered flip
+        cell = dict(paths=100, mean=mc / np.pi, se=sd / np.pi)
+        rows.append(dict(vza=0, vaa=0, cells=[cell], reference=np.array(reference), std=sd, excluded=False,
+                         aureole=False))
+    return rows
+
+
+@pytest.mark.parametrize('rows, failing', [
+    (judged_rows(), []),
+    (judged_rows(shift=.5), ['bias_z']),
+    (judged_rows(spread=1.5), ['chi2_high']),
+    (judged_rows(spread=.5), ['chi2_low']),
+    (judged_rows(spread=.9, outliers=4), ['z_p95_max']),
+])
+def test_each_registered_criterion_can_fail_on_its_own(rows, failing):
+    """Every limit in the judge must be the one that fails when only its statistic is out of range."""
+    s = judge.settings('e3', 60)
+    result = judge.statistics(rows, s)['groups']['judged']
+    for name in 'IQUV':
+        checks = result[name]['checks']
+        assert [k for k in ('bias_z', 'chi2_low', 'chi2_high', 'z_p95_max') if not checks[k]] == failing, name
+        assert result[name]['verdict'] == ('FAIL' if failing else 'PASS')
+
+
+def test_verdict_ranks_inconclusive_above_fail_and_fail_above_pass():
+    s = judge.settings('e3', 60)
+    rows = judged_rows(shift=.5)
+    assert judge.statistics(rows, s)['verdict'] == 'FAIL'
+    for row in rows:
+        row['cells'][0]['se'][0] = .01  # the intensity precision is now insufficient
+    assert judge.statistics(rows, s)['verdict'] == 'INCONCLUSIVE'
+
+
+def test_circular_polarisation_is_compared_with_the_opposite_sign():
+    """The registered convention compares -V of the Monte Carlo with the reference V (and +U with U)."""
+    s = judge.settings('e3', 60)
+    reference = (1., .02, .01, .005)
+    rows = judged_rows(reference=reference)
+    judged = judge.statistics(rows, s)['groups']['judged']
+    assert judged['V']['verdict'] == 'PASS' and judged['U']['verdict'] == 'PASS'
+    for row in rows:  # the opposite signs of U and V must be refused
+        row['cells'][0]['mean'][2] *= -1.
+        row['cells'][0]['mean'][3] *= -1.
+    judged = judge.statistics(rows, s)['groups']['judged']
+    assert judged['V']['verdict'] == 'FAIL' and judged['U']['verdict'] == 'FAIL'
+
+
+def test_documented_limits_are_the_registered_limits():
+    """REPRODUCE.md lists these limits; the judge must read the same numbers."""
+    twilight = dict(chi2_low=.764, chi2_high=1.236, z_p95_max=2.27)
+    day = dict(chi2_low=.41, chi2_high=1.59, z_p95_max=2.74)
+    precision = {('e3', 93): (.003, .0015, .0015, .0001), ('e3', 96): (.006, .0035, .003, .0002),
+                 ('e3', 60): (.0025, .0005, .0005, .00002), ('e3', 80): (.0025, .0005, .0005, .00002),
+                 ('e1', 60): (.0025, .0005, .0005, .00002), ('e1', 80): (.0025, .0005, .0005, .00002)}
+    for (case, sza), limits in precision.items():
+        s = judge.settings(case, sza)
+        assert s['bias_z'] == 3.08 and s['sign'] == {'U': 1, 'V': -1} and s['exclude_vza'] == [90]
+        assert {k: s[k] for k in day} == (twilight if sza > 90 or sza == 93 else day)
+        assert tuple(s['precision'][c] for c in 'IQUV') == limits
+
+
+def write_inputs(tmp_path, case):
+    """Synthetic IPRT-style inputs: profiles, a dust table and a stand-in reference on the registered grid."""
+    inputs = tmp_path / 'inputs'
+    inputs.mkdir()
+    (inputs / 'tau_rayleigh_450nm_usstd.dat').write_text('0 0.1\n3 0.05\n6 0\n')
+    (inputs / 'tau_absorption_450nm_usstd.dat').write_text('0 0.01\n3 0.005\n6 0\n')
+    theta = np.linspace(0., 180., 19)
+    c, s = np.cos(np.deg2rad(theta)), np.sin(np.deg2rad(theta))
+    np.savetxt(inputs / 'desert_450nm.dat', np.column_stack((theta, 1. + c, -.1 * s, .5 * c, .05 * s, 1. + c ** 2, .4 * c)),
+               header='ssa 0.9\nwavelength_um 0.45')
+    vaa = np.arange(0, 181, 10)
+    circular = 0. if case == 'e1' else .001  # E1 is Rayleigh only: its reference V and error are exactly zero
+    reference = np.ones((1, len(judge.VZA), len(vaa), 4)) * [1., .02, .01, circular]
+    error = reference * .01 + [1e-6, 1e-6, 1e-6, 0. if case == 'e1' else 1e-6]
+    np.savez(inputs / 'smartg_ground.npz', sza=[60], vza=judge.VZA, vaa=vaa, **{case: reference, case + '_std': error})
+    return inputs
+
+
+def run_e3(monkeypatch, *args):
+    monkeypatch.setattr(sys, 'argv', ['e3.py', *map(str, args)])
+    e3.main()
+
+
+@pytest.fixture
+def ground_run(tmp_path, monkeypatch):
+    def make(case):
+        inputs = write_inputs(tmp_path, case)
+        out = tmp_path / 'out'
+        run_e3(monkeypatch, '--case', case, '--sza', 60, '--grid', 'day57', '--paths', 20, '--inputs', inputs, '--out', out)
+        run_e3(monkeypatch, '--collect', out, '--csv', tmp_path / 'cells.csv')
+        monkeypatch.setattr(sys, 'argv', ['judge_e3.py', '--cells', str(tmp_path / 'cells.csv'), '--ref',
+                                         str(inputs / 'smartg_ground.npz'), '--case', case, '--sza', '60'])
+        return out
+    return make
+
+
+@pytest.mark.parametrize('case', ['e1', 'e3'])
+def test_ground_cell_runner_collector_and_judge_work_together(tmp_path, capsys, ground_run, case):
+    """Run the daytime grid with a handful of paths per cell, collect it and judge it against a stand-in reference."""
+    out = ground_run(case)
+    assert len(list((out / f'{case}_sza60').glob('vza*_vaa*_s0.json'))) == 57
+    lines = (tmp_path / 'cells.csv').read_text().splitlines()
+    assert lines[0].split(',') == list(e3.CSV_FIELDS) and len(lines) == 58
+    rows = [dict(zip(lines[0].split(','), line.split(','))) for line in lines[1:]]
+    assert {r['batch_median_over_mean'] for r in rows} == {'1.0'}  # one batch per cell
+    assert {r['batch_median_over_mean_s0_to_stream'] for r in rows} == {'1.0'}
+    assert judge.main() == 3  # twenty paths per cell cannot meet the registered precision
+    assert 'Compared 57 directions and judged 54' in capsys.readouterr().out  # the horizon column is set apart
+
+
+@pytest.mark.parametrize('verdict, status', [('PASS', 0), ('FAIL', 1), ('INCONCLUSIVE', 3)])
+def test_judge_exit_status_follows_the_verdict(ground_run, monkeypatch, verdict, status):
+    ground_run('e1')
+    statistics = judge.statistics
+    monkeypatch.setattr(judge, 'statistics', lambda *args, **kwargs: dict(statistics(*args, **kwargs), verdict=verdict))
+    assert judge.main() == status
+
+
+def test_cell_streams_are_independent_and_reproducible(tmp_path, monkeypatch):
+    inputs = write_inputs(tmp_path, 'e3')
+    means = {}
+    for name, stream in (('a', 0), ('b', 0), ('c', 1)):
+        run_e3(monkeypatch, '--case', 'e3', '--sza', 60, '--view', 34, 10, '--paths', 40, '--stream', stream,
+               '--inputs', inputs, '--out', tmp_path / name)
+        means[name] = json.loads(next((tmp_path / name).rglob('vza34_vaa10_s*.json')).read_text())['mean']
+    assert means['a'] == means['b'] and means['a'] != means['c']
+
+
+def test_cell_error_is_the_sample_error_of_the_mean(tmp_path, monkeypatch):
+    """With scores 0, 1, 0, 1, ... the Stokes I error of the mean is sqrt(p (1 - p) / (n - 1))."""
+    inputs = write_inputs(tmp_path, 'e1')
+    n = 40
+
+    def scores(cfg, count, rng):
+        out = np.zeros((count, len(estimator.ORDERS), 4))
+        out[::2, 0, 0] = 1.
+        return out, {'events': count}
+
+    monkeypatch.setattr(e3.estimator, 'run', scores)
+    run_e3(monkeypatch, '--case', 'e1', '--sza', 60, '--view', 34, 10, '--paths', n, '--inputs', inputs, '--out', tmp_path / 'o')
+    cell = json.loads(next((tmp_path / 'o').rglob('vza34_vaa10_s0.json')).read_text())
+    assert cell['mean'][0] == .5 and cell['se'][0] == pytest.approx(np.sqrt(.25 / (n - 1)), rel=1e-12)
+
+
+def test_configuration_uses_the_registered_view_convention_and_inputs(tmp_path):
+    inputs = write_inputs(tmp_path, 'e3')
+    args = Namespace(case='e3', sza=60, tau_sca=inputs / 'tau_rayleigh_450nm_usstd.dat',
+                     tau_abs=inputs / 'tau_absorption_450nm_usstd.dat', aerosol_table=inputs / 'desert_450nm.dat')
+    cfg, sphere_mean = e3.configuration(args, 34, 10)
+    zenith, azimuth = np.deg2rad([34., 10.])
+    np.testing.assert_allclose(cfg.d0, [np.sin(zenith) * np.cos(azimuth), -np.sin(zenith) * np.sin(azimuth), np.cos(zenith)],
+                               atol=1e-12)
+    assert cfg.components == 4 and cfg.stokes and cfg.aerosol_direct and len(sphere_mean) == 2
+    o = cfg.opt
+    assert (o.albedo, o.depol, o.radius, o.wavelength_nm) == (0., .03, 6371., 450.)
+    dz = np.diff(o.z)
+    assert (o.ext * dz).sum() == pytest.approx(.15 + .015 + .5, rel=1e-12)  # Rayleigh, absorption, dust of optical depth 0.5
+    assert not e3.configuration(Namespace(**{**vars(args), 'case': 'e1'}), 34, 10)[0].aerosol_direct
+
+
+def test_reuse_refuses_every_changed_setting_and_damaged_results(tmp_path):
+    path = tmp_path / 'cell.json'
+    settings = dict(stream=0, paths=20, seed_root=hex(e3.E3_SEED), components=4, dust_tau=.5)
+    result = dict(settings, mean=[1., 0., 0., 0.], se=[.1] * 4)
+    e3.publish(path, result, settings)
+    assert e3.reuse(path, settings)
+    for key, value in (('components', 3), ('dust_tau', .6), ('stream', 1)):
+        with pytest.raises(ValueError, match=f'E_CELL_MISMATCH.*{key}'):
+            e3.reuse(path, dict(settings, **{key: value}))
+    for damaged in (dict(result, se=[.1, .1, .1, float('nan')]), dict(result, se=[.1, .1, .1, -1.]), dict(result, mean=[1., 0.])):
+        path.write_text(json.dumps(damaged))
+        with pytest.raises(ValueError, match='E_CELL_MISMATCH.*incomplete result'):
+            e3.reuse(path, settings)
+
+
+def test_collector_refuses_cells_with_the_wrong_number_of_batches(tmp_path, monkeypatch, ground_run):
+    out = ground_run('e1')
+    victim = next((out / 'e1_sza60').glob('vza*_vaa*_s0.json'))
+    cell = json.loads(victim.read_text())
+    cell['batch_means'] = cell['batch_means'] * 2
+    victim.write_text(json.dumps(cell))
+    with pytest.raises(ValueError, match='E_CELLS invalid estimates'):
+        e3.collect(out, tmp_path / 'again.csv')

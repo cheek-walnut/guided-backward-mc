@@ -1,5 +1,6 @@
 """Check which samples and denominators enter the release comparisons."""
 import csv
+import hashlib
 import json
 import sys
 from math import sqrt
@@ -183,3 +184,89 @@ def test_readers_name_netcdf4_when_it_is_missing(tmp_path, monkeypatch, capsys):
         message = capsys.readouterr().err
         assert ('netCDF4 is required' in message and '[test]' in message) == (status == 2)
     assert not (tmp_path / 'out').exists()
+
+
+def test_archive_audit_output_is_unchanged(monkeypatch, capsys):
+    """CHANGELOG.md states that this output has not changed since 0.1.0: any change to the pooling arithmetic moves the digest."""
+    out = audit(monkeypatch, capsys)
+    assert hashlib.sha256(out.encode()).hexdigest() == '1486990fec8276e035534e102fde5747f6c799c47b569199e3150ebb6b1ab209'
+
+
+def test_mystic_comparison_weights_wavelengths_by_inverse_variance(tmp_path, monkeypatch, capsys):
+    """The summary line is the inverse-variance mean of MYSTIC/MC - 1 with SE (MYSTIC SE/MC, MYSTIC SE_MC/MC^2)."""
+    for wl, (mean, se) in enumerate([(2., .1), (3., .3), (0., 0.)]):  # a cell without any signal is left out
+        record(tmp_path / 'guided-5pass' / f'wl{wl}_sza105_el20.25_az0.5_s1.json', wl_index=wl, sza=105,
+               wavelength_nm=500. + wl, orders=['total', 'high'], mean=[mean, 0.], se=[se, 0.], paths=100)
+    mystic = [(2.2, .05), (2.7, .06), (1., .1)]
+    table(tmp_path, 'mystic_compare_105', [{'sza_deg': 105, 'wavelength_nm': 500. + wl, 'mystic_I': i, 'mystic_I_se': s}
+                                           for wl, (i, s) in enumerate(mystic)])
+    out = audit(monkeypatch, capsys, '--figure1', tmp_path, '--validation', tmp_path)
+    mc = [(2., .1), (3., .3)]
+    errors = [np.hypot(s / m, i * se / m**2) for (i, s), (m, se) in zip(mystic, mc)]
+    differences = [i / m - 1 for (i, _), (m, _) in zip(mystic, mc)]
+    weights = [1 / e**2 for e in errors]
+    mean = 100 * sum(w * d for w, d in zip(weights, differences)) / sum(weights)
+    assert f'Table 19 105 (2/3 wavelengths) MYSTIC/MC-1 {mean:+.3f} ± {100 / sqrt(sum(weights)):.3f}%' in out
+    assert mean != pytest.approx(100 * np.mean(differences), abs=1e-3)  # the weights matter in this example
+
+
+def test_archived_release_ratios_have_the_documented_direction(tmp_path, monkeypatch, capsys):
+    """Table 19 at 93 degrees is MC/MYSTIC - 1, Tables 20 and 22 are MC/engine - 1, all as percentages."""
+    luminance = [{'state': s, 'view_elevation_deg': 20.25, 'relative_azimuth_deg': .5, 'mc_ratio': mc, 'mystic_ratio': 1.}
+                 for s, mc in (('a', 1.04), ('b', 1.))]
+    states = [{'sza_deg': 99, 'state': s, 'view_elevation_deg': 1.35, 'relative_azimuth_deg': .5, 'mc_Y': mc,
+               'engine_Y': 5., 'engine_grid_Y': 4.} for s, mc in (('a', 6.), ('b', 5.))]
+    table(tmp_path, 'backward_mc_93_luminance', luminance)
+    table(tmp_path, 'backward_mc_states', states)
+    table(tmp_path, 'backward_mc_states_grid', states)
+    out = audit(monkeypatch, capsys, '--validation', tmp_path)
+    assert 'Table 19 93 20.25/0.5 (2/8 states) MC/MYSTIC-1 +2.000%' in out
+    assert 'Table 20 99 (2/2 cases) +10.000%' in out
+    assert 'Table 22 99 (2/2 cases) +37.500%' in out
+
+
+def test_luminance_cases_without_a_fresh_run_are_left_out_of_the_ratio(tmp_path, monkeypatch, capsys):
+    """Only cases that have a complete fresh spectrum enter the Table 20 and 22 percentages."""
+    opt = tmp_path / 'optics.json'
+    record(opt, states={'sample': {'solar': [1], 'weights': [[0, 2]]}})
+    record(tmp_path / 'sample' / 'T2p10' / 'wl0_s101.json', sza=99.125, view_el=1.35, view_az=0.5,
+           orders=['total'], mean=[3.], wl_index=0, seed=101)
+    base = {'sza_deg': 99.125, 'view_elevation_deg': 1.35, 'relative_azimuth_deg': 0.5, 'engine_Y': 3, 'mc_Y': 6}
+    table(tmp_path, 'backward_mc_states', [dict(base, state='sample'), dict(base, state='absent', engine_Y=1)])
+    out = audit(monkeypatch, capsys, '--states', tmp_path, '--optics', opt, '--validation', tmp_path)
+    assert 'Table 20 99.125 (1/2 cases) +100.000%' in out
+
+
+def test_engine_grid_comparison_prints_the_default_and_refined_grids_only(tmp_path, monkeypatch, capsys):
+    record(tmp_path / 'guided-5pass' / 'wl12_sza99_el20.25_az0.5_s1.json', wl_index=12, sza=99, wavelength_nm=555.8333,
+           orders=['total', 'high'], mean=[2., 1.], se=[.1, .1], paths=100)
+    table(tmp_path, 'engine_grid_mc_556nm', [{'sza_deg': 99, 'grid': grid, 'engine_I': 1.6} for grid in
+                                              ('default', 'heights_chi_0.25', 'other_grid')])
+    out = audit(monkeypatch, capsys, '--figure1', tmp_path, '--validation', tmp_path)
+    assert 'Table 21 99 default +25.000%' in out and 'Table 21 99 heights_chi_0.25 +25.000%' in out
+    assert 'other_grid' not in out
+
+
+@pytest.mark.parametrize('sza, guided, paths, key', [(93, False, 1000000, [0x1352909, 93, 0, 0]),
+                                                      (96, False, 2000000, [0x1352909, 96, 0, 0]),
+                                                      (96, True, 1000000, [0x1352909, 2, 96, 0, 0])])
+def test_e1_run_schedule_is_the_archived_one(tmp_path, monkeypatch, sza, guided, paths, key):
+    """E1 draws 1e6 paths per direction (2e6 unguided at 96 degrees) from the archived seed words."""
+    monkeypatch.syspath_prepend(str(BIN))
+    import e1
+    keys = []
+    default_rng = np.random.default_rng
+    monkeypatch.setattr(np.random, 'default_rng', lambda seed: keys.append(list(seed)) or default_rng(seed))
+    monkeypatch.setattr(e1.optics, 'rayleigh', lambda *args, **kwargs: None)
+    monkeypatch.setattr(e1.build, 'build', lambda *args, **kwargs: object())
+    monkeypatch.setattr(e1, 'line_of_sight', lambda *args: (None, None, None))
+    monkeypatch.setattr(e1.estimator, 'Config', lambda *args, **kwargs: None)
+    monkeypatch.setattr(e1.estimator, 'run', lambda cfg, count, rng: (np.broadcast_to([1., 0., 0., 0., 0., 0.], (count, 6)),
+                                                                      {'events': count}))
+    monkeypatch.setattr(e1, 'roulette_reference', lambda *args: 1.)
+    argv = ['e1.py', '--tau', 'profile', '--sza', str(sza), '--view', '0', '0', '--out', str(tmp_path)]
+    monkeypatch.setattr(sys, 'argv', argv + (['--guided'] if guided else []))
+    e1.main()
+    assert keys == [key]
+    result = json.loads(next(tmp_path.rglob('vza0_vaa0.json')).read_text())
+    assert result['paths'] == paths

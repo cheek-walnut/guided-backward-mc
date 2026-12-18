@@ -23,13 +23,13 @@ Earlier work on backward twilight Monte Carlo and on guided sampling is listed u
 </picture>
 
 The panels show state A MYSTIC/MC − 1 with bands at ±1 and ±2 combined standard errors around zero and a short line for the weighted mean, using [MYSTIC values from sosfuse2 v1.10.5 docs/validation (CC0)](https://github.com/cheek-walnut/sosfuse2/tree/v1.10.5/docs/validation).
-The inverse-variance weighted mean differences range from −0.22% to −0.02% across the five solar zenith angles, each within 1.5 standard errors of zero, with χ²/N from 0.75 to 1.08.
+The inverse-variance weighted mean differences range from −0.22% to −0.02% across the five solar zenith angles, each within 1.6 standard errors of zero (largest 1.50, at 93°), with χ²/N from 0.75 to 1.08.
 
 Engine comparison in [sosfuse2 v1.10.5 docs/VALIDATION.md Figure 1](https://github.com/cheek-walnut/sosfuse2/blob/v1.10.5/docs/VALIDATION.md#L12-L19).
 
 **Validation.** The IPRT E1 benchmark checks pure Rayleigh intensity against SMART-G.
 In IPRT E3, unguided ground-level $I,Q,U,V$ for desert dust with molecular absorption at 450 nm passed the comparison with published SMART-G values at solar zenith angles of 93° and 96° using the opposite sign for MC $V$.
-Daytime checks at 60° and 80° passed for E3 and the Rayleigh-only E1 control. [E3 results and reproduction](REPRODUCE.md#iprt-phase-iii-e3)
+Daytime checks at 60° and 80° passed for E3 and the Rayleigh-only E1 control; at 80° the E3 check needed a second stream to meet its precision limit. [E3 results and reproduction](REPRODUCE.md#iprt-phase-iii-e3)
 The E3 comparison leaves guiding with the aerosol matrix and four-component transport, refraction, wavelengths other than 450 nm, the 120 km sensor and the remaining E3 solar zenith angles untested. [Evidence and limits](LIMITATIONS.md)
 
 MYSTIC provides an external intensity comparison for the Figure 1 view through a solar zenith angle of 105°.

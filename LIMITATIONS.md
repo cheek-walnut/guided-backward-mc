@@ -40,7 +40,7 @@ Clouds, non-spherical geometry and anisotropic reflection are outside their scop
 ## External comparisons and sampling uncertainty
 
 The IPRT E1 benchmark compares pure Rayleigh intensity over black ground at 450 nm at solar zenith angles of 93° and 96°.
-The E3 four-component checks passed at 93° and 96° and in the daytime checks at 60° and 80°, including the daytime E1 controls. [Verdicts and precision limits](REPRODUCE.md#iprt-phase-iii-e3)
+The E3 four-component checks passed at 93° and 96° and in the daytime checks at 60° and 80°, including the daytime E1 controls. At 80° the first stream missed the Q precision limit, and the check passed after a second stream was pooled. [Verdicts and precision limits](REPRODUCE.md#iprt-phase-iii-e3)
 SMART-G supplies the only external E3 reference.
 At 96° the unguided path scores have heavy tails, and the median relative standard error of the SMART-G intensity is about 0.68% across the judged cells.
 The median reference share of the intensity comparison variance is about 84% in the registered run and 94% after pooling two additional streams.

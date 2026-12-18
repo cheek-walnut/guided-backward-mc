@@ -18,7 +18,7 @@ from gmc.geometry import Shells
 from gmc.guide import CHI_NODES, H_NODES, Guide, N_AZ, strata
 from gmc.scene import line_of_sight
 from gmc_drjit.zones.estimator import Stream, Tracer, collision_mass, event_cdf, node_edges, optical_step
-from gmc_drjit.zones.geometry import Atmosphere, LaneRay, Ray, move
+from gmc_drjit.zones.geometry import Atmosphere, LaneRay, Ray, below, move
 from gmc_drjit.zones.guide import Guide as SectorGuide
 from gmc_drjit.zones.guide import tangent_frame
 from gmc_drjit.zones.phase import Phase
@@ -100,6 +100,24 @@ def test_lane_flight_prefix_and_ordered_cuts(B, opt):
             cuts = fast.invert_masses(mass2, half, stream_masses=True)
             for a, b in zip(ref, cuts, strict=True):
                 assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+
+
+def test_packet_cursor_boundaries(B, opt):
+    # Start at level boundaries and cross the tangent plateau from above.
+    # Compare all five cursor fields, including the state reused at the next cut.
+    h = np.repeat(opt.z, 4)
+    mu = np.tile([1., 0., -.03, -1.], len(opt.z))
+    args = B.Array3f(0, 0, 1), B.Float(h), B.Array3f(B.Float(np.sqrt(1 - mu**2)), 0., B.Float(mu))
+    base, fast = (LaneRay(Atmosphere(B, opt, packet_cursor=flag), *args, skip_empty_prefix=True)
+                  for flag in (False, True))
+    zero = B.Float(0)
+    ref = got = (base.start, base.edge(base.start), base.edge(base.start + 1), zero, zero)
+    tangent = dr.clip(-base.b, 0., base.length)
+    for target in (below(B, tangent), tangent, tangent, base.length):
+        ref = base.advance_cursor_overlap(*ref, zero, base.length, target)
+        got = fast.advance_cursor_overlap(*got, zero, base.length, target)
+        for a, b in zip(ref, got, strict=True):
+            assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
 
 
 def wrong(opt, seed=913):

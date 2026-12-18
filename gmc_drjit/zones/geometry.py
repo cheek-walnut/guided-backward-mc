@@ -4,6 +4,7 @@ A position is (radial unit vector, altitude). Keeping altitude separately avoids
 rounding a near-ground point to a planet-sized Cartesian FP32 coordinate.
 """
 import drjit as dr
+import numpy as np
 
 
 def read(table, index):
@@ -51,8 +52,17 @@ def roots(h, b, z, radius):
     return dr.select(disc > 0, near, -b), dr.select(disc > 0, far, -b), disc
 
 
+def _shell_packets(B, heights, ext, width):
+    """One contiguous window per possible starting index, padded at the top."""
+    def pack(values, pad):
+        padded = np.pad(values, (0, width - 1), constant_values=pad)
+        return B.Float(np.lib.stride_tricks.sliding_window_view(padded, width).flatten())
+
+    return pack(heights, heights[-1]), pack(ext, 0.)
+
+
 class Atmosphere:
-    def __init__(self, backend, opt):
+    def __init__(self, backend, opt, *, packet_cursor=False):
         self.B = backend
         self.radius = opt.radius
         self.z = backend.Float(opt.z)
@@ -60,6 +70,13 @@ class Atmosphere:
         self.ext = backend.Float(opt.ext)
         self.sca = backend.Float(opt.sca_total)
         self.bottom, self.top = opt.z[0], opt.z[-1]
+        self.cursor_packets = None
+        if packet_cursor:
+            # Cursor j already holds edges j and j+1. Each advance consumes
+            # ext[j] and fetches edge j+2. The final shell is never advanced.
+            edges = np.concatenate((opt.z[::-1], opt.z))
+            ext = np.concatenate((opt.ext[::-1], [0.], opt.ext))
+            self.cursor_packets = _shell_packets(backend, edges[2:], ext[:-1], 2)
 
     def bounds(self, h, b):
         near, _, disc = roots(h, b, self.bottom, self.radius)
@@ -227,8 +244,11 @@ class LaneRay:
 
     def edge(self, j):
         z = read(self.atm.z, dr.select(j <= self.n, self.n - j, j - self.n - 1))
-        lo, hi, _ = roots(self.h, self.b, z, self.atm.radius)
-        return dr.clip(dr.select(j <= self.n, lo, hi), 0., self.length)
+        return self._boundary(j, z)[0]
+
+    def _boundary(self, j, z):
+        lo, hi, disc = roots(self.h, self.b, z, self.atm.radius)
+        return dr.clip(dr.select(j <= self.n, lo, hi), 0., self.length), disc
 
     def ext_at(self, j):
         return dr.select(j == self.n, 0., read(self.atm.ext, self.layer(j)))
@@ -322,15 +342,34 @@ class LaneRay:
             step, mode='symbolic', label='advance shell cursor')
 
     def advance_cursor_overlap(self, cur_j, cur_e, next_e, before_tau, delta, lo, hi, target_dist):
-        def step(j, e0, e1, btau, dlt):
+        def accumulate(e0, e1, ext, btau, dlt):
             ds = dr.maximum(e1 - e0, 0.)
-            ext = self.ext_at(j)
             btau = btau + ext * ds
             a = dr.maximum(lo, e0)
             b = dr.minimum(hi, e1)
             dlt = dr.select(lo < hi, dlt + dr.maximum(b - a, 0.) * ext, dlt)
-            j_next = j + 1
-            return j_next, e1, self.edge(j_next + 1), btau, dlt
+            return btau, dlt
+
+        def step(j, e0, e1, btau, dlt):
+            if self.atm.cursor_packets is None:
+                return j + 1, e1, self.edge(j + 2), *accumulate(e0, e1, self.ext_at(j), btau, dlt)
+
+            zs, exts = (dr.gather(self.B.Array2f, table, j) for table in self.atm.cursor_packets)
+            e2, disc = self._boundary(j + 2, zs.x)
+            e3, _ = self._boundary(j + 3, zs.y)
+            btau, dlt = accumulate(e0, e1, exts.x, btau, dlt)
+            btau2, dlt2 = accumulate(e1, e2, exts.y, btau, dlt)
+            twice = (j + 2 < self.width) & (e2 <= target_dist)
+
+            # A missed incoming sphere and all smaller ones have both
+            # roots at -b. Jump to the last zero-width interval, whose
+            # two edges are still e2 and e3. Byte identity needs FP32 c
+            # to grow as z falls, which holds unless edges are within
+            # centimetres of each other (equal edges are fine).
+            jump = (j + 2 < self.n) & (disc <= 0.)
+            j2 = dr.select(jump, 2 * self.n - (j + 2), j + 2)
+            return (dr.select(twice, j2, j + 1), dr.select(twice, e2, e1), dr.select(twice, e3, e2),
+                    dr.select(twice, btau2, btau), dr.select(twice, dlt2, dlt))
 
         return dr.while_loop(
             (cur_j, cur_e, next_e, before_tau, delta),

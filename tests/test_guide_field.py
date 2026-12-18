@@ -143,7 +143,7 @@ def test_moment_source_adds_the_isotropic_source_to_the_bake(thin_optics, overhe
 def test_guide_orders_switches_the_guide_off_after_the_given_number_of_scatterings(opt, small_guide_grid, monkeypatch):
     sun, x0, d0 = line_of_sight(opt, 96)
     seen = []
-    masses, directions = estimator.event_masses, estimator.direction
+    masses = estimator.event_masses
 
     def spy_masses(*args, off=None, **kwargs):
         seen.append(None if off is None else off.copy())

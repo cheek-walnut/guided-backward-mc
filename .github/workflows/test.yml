@@ -32,7 +32,7 @@ jobs:
           cd "$RUNNER_TEMP"
           uv venv --python "$(command -v python)" .venv
           source .venv/bin/activate
-          uv pip install "${wheel[0]}[test]"
+          uv pip install "${wheel[0]}[test,plot]"
       - name: Run offline checks from the installation
         shell: bash
         run: |

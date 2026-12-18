@@ -219,6 +219,13 @@ def test_ground_cell_runner_collector_and_judge_work_together(tmp_path, capsys, 
     assert 'Compared 57 directions and judged 54' in capsys.readouterr().out  # the horizon column is set apart
 
 
+def test_collection_refuses_a_stream_choice(tmp_path, monkeypatch):
+    """Collection reads every stream, so a requested one must not be dropped silently."""
+    with pytest.raises(SystemExit) as stop:
+        run_e3(monkeypatch, '--collect', tmp_path, '--csv', tmp_path / 'cells.csv', '--stream', 1)
+    assert stop.value.code == 2
+
+
 @pytest.mark.parametrize('verdict, status', [('PASS', 0), ('FAIL', 1), ('INCONCLUSIVE', 3)])
 def test_judge_exit_status_follows_the_verdict(ground_run, monkeypatch, verdict, status):
     ground_run('e1')

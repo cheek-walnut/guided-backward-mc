@@ -209,7 +209,7 @@ def main():
                       help='full: all 361 reference directions; day57: the 57 at viewing azimuths 10, 90 and 170')
     grid.add_argument('--view', type=int, nargs=2, metavar=('VZA', 'VAA'), help='Run one reference direction')
     p.add_argument('--paths', type=int, help='Paths per cell')
-    p.add_argument('--stream', type=int, default=0, help='Stream index, the last word of the random key (default: 0)')
+    p.add_argument('--stream', type=int, help='Stream index, the last word of the random key (default: 0)')
     p.add_argument('--out', type=Path, help='Run directory; receives one JSON per cell and stream')
     p.add_argument('--inputs', type=Path, help='Directory written by e3_inputs.py')
     p.add_argument('--jobs', type=int, default=1, help='Worker processes (default: 1)')
@@ -218,12 +218,13 @@ def main():
         if a.collect or a.csv:
             if not (a.collect and a.csv):
                 p.error('--collect requires --csv')
-            if any(x is not None for x in (a.case, a.sza, a.view, a.grid, a.out, a.inputs, a.paths)):
-                p.error('choose cell collection or a transport run')
+            if any(x is not None for x in (a.case, a.sza, a.view, a.grid, a.out, a.inputs, a.paths, a.stream)):
+                p.error('choose cell collection, which reads every stream, or a transport run')
             collect(a.collect, a.csv)
             return
         if None in (a.case, a.sza, a.inputs, a.out, a.paths) or not (a.grid or a.view):
             p.error('provide --case, --sza, --inputs, --out, --paths and --grid or --view')
+        a.stream = 0 if a.stream is None else a.stream
         if a.jobs < 1 or a.stream < 0 or a.paths < 2:
             p.error('expected positive jobs, nonnegative stream and at least two paths')
         with np.load(a.inputs / 'smartg_ground.npz') as ref:

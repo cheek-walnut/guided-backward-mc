@@ -88,7 +88,7 @@ def main():
     rec = {'sza': args.sza, 'n1': args.view_nodes, 'sub': args.elevation_subdivisions, 'az': args.azimuth_cells, 'n2': args.second_nodes, 'second_order': total, 'seconds': time.time() - t0, 'by_height': by_height}
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
-    (out / f'sza{args.sza:g}_n{args.view_nodes}_s{args.elevation_subdivisions}_a{args.azimuth_cells}_m{args.second_nodes}.json').write_text(json.dumps(rec))
+    (out / f'sza{args.sza:.12g}_n{args.view_nodes}_s{args.elevation_subdivisions}_a{args.azimuth_cells}_m{args.second_nodes}.json').write_text(json.dumps(rec))
     print(f"sza {args.sza:g} n1 {args.view_nodes} sub {args.elevation_subdivisions} az {args.azimuth_cells} n2 {args.second_nodes}: second order {total:.5e}  ({rec['seconds']:.0f} s)")
 
 

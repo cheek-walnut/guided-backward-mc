@@ -2,6 +2,7 @@
 import csv
 import hashlib
 import json
+import re
 import sys
 from math import sqrt
 from pathlib import Path
@@ -189,7 +190,9 @@ def test_readers_name_netcdf4_when_it_is_missing(tmp_path, monkeypatch, capsys):
 def test_archive_audit_output_is_unchanged(monkeypatch, capsys):
     """CHANGELOG.md states that this output has not changed since 0.1.0: any change to the pooling arithmetic moves the digest."""
     out = audit(monkeypatch, capsys)
-    assert hashlib.sha256(out.encode()).hexdigest() == '1486990fec8276e035534e102fde5747f6c799c47b569199e3150ebb6b1ab209'
+    # Python 3.12 changed sum() of floats in the last digit, so compare twelve significant digits.
+    rounded = re.sub(r'[-+]?\d+\.\d+(e[-+]\d+)?', lambda number: format(float(number[0]), '.12g'), out)
+    assert hashlib.sha256(rounded.encode()).hexdigest() == 'c9245f92d5fec2e7f492682926e5000a25b006534a89f0484da17438d6602267'
 
 
 def test_mystic_comparison_weights_wavelengths_by_inverse_variance(tmp_path, monkeypatch, capsys):

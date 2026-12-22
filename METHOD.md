@@ -135,7 +135,7 @@ Each lane takes the next path when its current path ends.
 The refill loop also accepts `'refill'` (32,768 lanes) or an explicit lane limit with `'refill:L'`.
 The `'symbolic'` loop also traces paths in one kernel, and `'chunked:K'` runs the lane loop in chunks.
 The `'wavefront'` loop launches a kernel at each depth.
-The lane loops skip or group atmospheric shells that cannot change the result. `Tracer` keywords switch these shortcuts off without changing a score.
+The lane loops skip or group atmospheric shells that cannot change the result. `Tracer` keywords switch these shortcuts off without changing a score when the levels are at least 3 cm apart.
 The `validate`, `skip_zero_shells` and `metrics` options of `run` apply to the lane loops; `'wavefront'` ignores them.
 Choose a path count per call that fits device memory. [Score reproducibility](LIMITATIONS.md#drjit-zones)
 

@@ -20,8 +20,8 @@ class Tracer:
 
     The lane loops start each flight at the first shell of nonzero length (skip_empty_prefix), find the
     equal-mass cuts one after another (stream_masses), advance the shell cursor of the strata in pairs
-    (packet_cursor) and sum solar columns four shells at a time (packet_sun). Scores are byte-identical to the
-    plain loops; pass False to get those. Wavefront ignores these options.
+    (packet_cursor) and sum solar columns four shells at a time (packet_sun). For levels at least 3 cm apart the
+    scores are byte-identical to the plain loops; pass False to get those. Wavefront ignores these options.
     """
     def __init__(self, cfg, backend='llvm', *, skip_empty_prefix=True, stream_masses=True,
                  packet_cursor=True, packet_sun=True):

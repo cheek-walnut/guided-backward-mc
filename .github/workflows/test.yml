@@ -38,6 +38,7 @@ jobs:
         run: |
           source "$RUNNER_TEMP/.venv/bin/activate"
           cd "$VIRTUAL_ENV/share/spherical-backward-mc"
+          cp "$GITHUB_WORKSPACE/REPRODUCE.md" .  # one test compares its table with the installed settings
           python -m pytest -q
           python bin/audit.py
 

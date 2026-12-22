@@ -377,6 +377,8 @@ The extractor checks the digests in `runs/inputs/e4.sha256` and writes the two a
 
 A daytime check also blocks a pass when any single component fails an agreement check, whatever the verdict of the others. This rule was added after the 93° and 96° verdicts, while the 60° cells were still running.
 
+**Correction to the plan, made after the verdicts.** The reason given for setting the 120 km views from 84° to 90° apart holds only in part: the zeros of the reference lie mostly in the 90° views and in $V$, and from 84° to 89° its $I$ and $Q$ and their errors are nowhere zero. These views stay outside the verdict because the plan fixed that before the runs, not because they cannot be compared. Their statistics follow the results.
+
 Pilot runs with other random streams preceded the plan. They set the path counts, chose the estimator and confirmed the view convention at 120 km, and their residuals against SMART-G were seen for views at zenith angles 0°, 48°, 70°, 78°, 81°, 88° and 89° and azimuths 0°, 10°, 90° and 170°.
 
 Each cell is split into streams of 2,000,000 unguided or 1,000,000 guided paths, traced in batches of 2,000 and 1,000.
@@ -483,10 +485,14 @@ run_e4() {  # case, solar zenith angle, grid, estimator, paths, batch, streams
           --estimator "$4" --paths "$5" --batch "$6" --stream "$stream"
     done
 }
+run_e4 e4 30 day57 unguided 2000000 2000 4
 run_e4 e4 60 day57 unguided 2000000 2000 4
 run_e4 e4 80 day57 unguided 2000000 2000 5
 run_e4 e4 93 full guided-3pass 1000000 1000 3
 run_e4 e4 96 full guided-3pass 1000000 1000 2
+run_e4 e4 99 full guided-3pass 1000000 1000 2
+run_e4 e4_toa 93 full guided-3pass 1000000 1000 2
+run_e4 e4_toa 96 full guided-3pass 1000000 1000 2
 python bin/judge_e3.py --cells work/e4-cells --ref work/e4-inputs/smartg_ground.npz --case e4 --sza 96 --stream 0 1
 ```
 

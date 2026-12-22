@@ -320,10 +320,11 @@ def test_ground_cell_runner_collector_and_judge_work_together(tmp_path, capsys, 
     assert 'Compared 57 directions and judged 54' in text  # the horizon column is set apart
 
 
-def test_collection_refuses_a_stream_choice(tmp_path, monkeypatch, capsys):
-    """Collection reads every stream, so a requested one must not be dropped silently."""
+@pytest.mark.parametrize('option', [('--stream', 1), ('--batch', 7), ('--estimator', 'guided-3pass')])
+def test_collection_refuses_run_options(tmp_path, monkeypatch, capsys, option):
+    """Collection reads every cell, so an option of a transport run must not be dropped silently."""
     with pytest.raises(SystemExit) as stop:
-        run_e3(monkeypatch, '--collect', tmp_path, '--csv', tmp_path / 'cells.csv', '--stream', 1)
+        run_e3(monkeypatch, '--collect', tmp_path, '--csv', tmp_path / 'cells.csv', *option)
     assert stop.value.code == 2 and 'choose cell collection' in capsys.readouterr().err
 
 

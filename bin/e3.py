@@ -245,7 +245,8 @@ def main():
         if a.collect or a.csv:
             if not (a.collect and a.csv):
                 p.error('--collect requires --csv')
-            if any(x is not None for x in (a.case, a.sza, a.view, a.grid, a.out, a.inputs, a.paths, a.stream)):
+            if (any(x is not None for x in (a.case, a.sza, a.view, a.grid, a.out, a.inputs, a.paths, a.stream))
+                    or a.batch != BATCH or a.estimator != 'unguided'):
                 p.error('choose cell collection, which reads every stream, or a transport run')
             collect(a.collect, a.csv)
             return

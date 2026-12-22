@@ -1,7 +1,8 @@
 """Layer optics of one wavelength, read from the MYSTIC input tree of Figure 1 (the same files uvspec reads).
 
 Layers are homogeneous spherical shells between consecutive levels. Index 0 is the lowest layer. All coefficients are
-per km. Scatterer order everywhere: 0 Rayleigh, 1 tropospheric aerosol, 2 stratospheric aerosol.
+per km. Scatterer order: 0 Rayleigh, 1 tropospheric aerosol, 2 stratospheric aerosol. In layers(), 1 and 2 are the
+aerosol boxes in the order given.
 """
 import hashlib
 import re

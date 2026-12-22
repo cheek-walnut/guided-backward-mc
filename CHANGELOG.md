@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 Add the IPRT E4 comparison: desert dust below 3 km and sulfate at 20–21 km, each with its own scattering matrix. [E4 comparison](REPRODUCE.md#iprt-phase-iii-e4)
 

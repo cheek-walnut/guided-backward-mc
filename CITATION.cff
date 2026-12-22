@@ -4,7 +4,7 @@ title: "Backward Monte Carlo reference for twilight radiance"
 type: software
 authors:
   - name: "spherical-backward-mc developers"
-version: "0.4.0"
+version: "0.5.0"
 license: MIT
 repository-code: "https://github.com/cheek-walnut/spherical-backward-mc"
 # doi: "<doi>"

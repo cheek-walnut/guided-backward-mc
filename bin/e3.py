@@ -30,6 +30,7 @@ CASES = {'e1': (E3_SEED, 0., ()), 'e3': (E3_SEED, 0., (DUST,)), 'e4': (E4_SEED, 
          'e4_toa': (E4_SEED, 120., (DUST, SULFATE))}
 TABLES = {'desert': 'aerosol_table', 'sulfate': 'sulfate_table'}
 STOKES = 'IQUV'
+RUN_FIELDS = ('batch', 'estimator')  # further CSV columns for E4; the E1 and E3 cells have one setting
 CELL_KEY = ('case', 'sza', 'vza', 'vaa', 'stream')
 MEANS = tuple(f'mean_{k}' for k in STOKES)
 ERRORS = tuple(f'se_{k}' for k in STOKES)
@@ -148,6 +149,7 @@ def cell(job, a):
                   max_share=peak / total[0] if total[0] else 0.,
                   top_sq_share=peak_sq / second[0] if second[0] else 0.)
     if aerosols:
+        # dust_direct_mean and cov_mean hold the direct light of all aerosols together, in E4 dust and sulfate.
         d = dust_sum / paths
         dvar = np.maximum(dust_sq / paths - d**2, 0.) / (paths - 1)
         cov = (cross / paths - mean*d) / (paths - 1)
@@ -195,6 +197,7 @@ def collect_rows(folder, pattern='e[134]*_sza*'):
         row.update(zip(MEANS, mean))
         row.update(zip(ERRORS, se))
         row['batch_median_over_mean'] = batch_ratio(batches)
+        row.update(batch=c['batch'], estimator=c.get('estimator', 'unguided'))
         records[key] = row, batches
     if not records:
         raise ValueError(f'E_CELLS no cell files under {folder}')
@@ -212,7 +215,8 @@ def collect_rows(folder, pattern='e[134]*_sza*'):
 def collect(folder, output):
     rows = list(collect_rows(folder))
     with output.open('w', newline='') as f:
-        writer = csv.DictWriter(f, CSV_FIELDS, lineterminator='\n')
+        extra = RUN_FIELDS if any(row['case'] not in ('e1', 'e3') for row in rows) else ()
+        writer = csv.DictWriter(f, CSV_FIELDS + extra, extrasaction='ignore', lineterminator='\n')
         writer.writeheader()
         writer.writerows(rows)
 

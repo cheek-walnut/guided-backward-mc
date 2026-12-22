@@ -454,5 +454,271 @@
       "U": 0.003,
       "V": 0.0002
     }
+  },
+  "runs": {
+    "e1": {
+      "60": {
+        "streams": [
+          [
+            0
+          ]
+        ],
+        "paths": 4000000,
+        "batch": 20000,
+        "estimator": "unguided"
+      },
+      "80": {
+        "streams": [
+          [
+            0
+          ]
+        ],
+        "paths": 4000000,
+        "batch": 20000,
+        "estimator": "unguided"
+      }
+    },
+    "e3": {
+      "60": {
+        "streams": [
+          [
+            0
+          ]
+        ],
+        "paths": 4000000,
+        "batch": 20000,
+        "estimator": "unguided"
+      },
+      "80": {
+        "streams": [
+          [
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "paths": 4000000,
+        "batch": 20000,
+        "estimator": "unguided"
+      },
+      "93": {
+        "streams": [
+          [
+            0
+          ]
+        ],
+        "paths": 2000000,
+        "batch": 20000,
+        "estimator": "unguided"
+      },
+      "96": {
+        "streams": [
+          [
+            0
+          ]
+        ],
+        "paths": 4000000,
+        "batch": 20000,
+        "estimator": "unguided"
+      }
+    },
+    "e4": {
+      "30": {
+        "streams": [
+          [
+            0,
+            1,
+            2,
+            3
+          ]
+        ],
+        "paths": 2000000,
+        "batch": 2000,
+        "estimator": "unguided"
+      },
+      "60": {
+        "streams": [
+          [
+            0,
+            1,
+            2,
+            3
+          ]
+        ],
+        "paths": 2000000,
+        "batch": 2000,
+        "estimator": "unguided"
+      },
+      "80": {
+        "streams": [
+          [
+            0,
+            1,
+            2,
+            3,
+            4
+          ]
+        ],
+        "paths": 2000000,
+        "batch": 2000,
+        "estimator": "unguided"
+      },
+      "87": {
+        "streams": [
+          [
+            0,
+            1
+          ]
+        ],
+        "paths": 2000000,
+        "batch": 2000,
+        "estimator": "unguided"
+      },
+      "90": {
+        "streams": [
+          [
+            0,
+            1,
+            2
+          ]
+        ],
+        "paths": 1000000,
+        "batch": 1000,
+        "estimator": "guided-3pass"
+      },
+      "93": {
+        "streams": [
+          [
+            0,
+            1,
+            2
+          ]
+        ],
+        "paths": 1000000,
+        "batch": 1000,
+        "estimator": "guided-3pass"
+      },
+      "96": {
+        "streams": [
+          [
+            0,
+            1
+          ]
+        ],
+        "paths": 1000000,
+        "batch": 1000,
+        "estimator": "guided-3pass"
+      },
+      "99": {
+        "streams": [
+          [
+            0,
+            1
+          ]
+        ],
+        "paths": 1000000,
+        "batch": 1000,
+        "estimator": "guided-3pass"
+      }
+    },
+    "e4_toa": {
+      "30": {
+        "streams": [
+          [
+            0,
+            1,
+            2,
+            3
+          ]
+        ],
+        "paths": 2000000,
+        "batch": 2000,
+        "estimator": "unguided"
+      },
+      "60": {
+        "streams": [
+          [
+            0,
+            1,
+            2,
+            3
+          ]
+        ],
+        "paths": 2000000,
+        "batch": 2000,
+        "estimator": "unguided"
+      },
+      "80": {
+        "streams": [
+          [
+            0,
+            1,
+            2,
+            3,
+            4
+          ]
+        ],
+        "paths": 2000000,
+        "batch": 2000,
+        "estimator": "unguided"
+      },
+      "87": {
+        "streams": [
+          [
+            0,
+            1
+          ]
+        ],
+        "paths": 2000000,
+        "batch": 2000,
+        "estimator": "unguided"
+      },
+      "90": {
+        "streams": [
+          [
+            0,
+            1
+          ]
+        ],
+        "paths": 1000000,
+        "batch": 1000,
+        "estimator": "guided-3pass"
+      },
+      "93": {
+        "streams": [
+          [
+            0,
+            1
+          ]
+        ],
+        "paths": 1000000,
+        "batch": 1000,
+        "estimator": "guided-3pass"
+      },
+      "96": {
+        "streams": [
+          [
+            0,
+            1
+          ]
+        ],
+        "paths": 1000000,
+        "batch": 1000,
+        "estimator": "guided-3pass"
+      },
+      "99": {
+        "streams": [
+          [
+            0,
+            1
+          ]
+        ],
+        "paths": 1000000,
+        "batch": 1000,
+        "estimator": "guided-3pass"
+      }
+    }
   }
 }

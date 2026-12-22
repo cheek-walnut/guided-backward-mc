@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from e3 import CASES, STOKES, MEANS, ERRORS, collect_rows
+from e3 import BATCH, CASES, STOKES, MEANS, ERRORS, collect_rows
 
 
 SETTINGS = Path(__file__).resolve().parents[1] / 'runs/e3_settings.json'
@@ -23,6 +23,20 @@ def settings(case, sza):
     return groups[key]
 
 
+def departures(cells, a):
+    """Differences between the judged cells and the registered run; an empty list makes the verdict the registered one."""
+    plan = json.loads(SETTINGS.read_text())['runs'].get(a.case, {}).get(f'{a.sza:g}')
+    if plan is None:
+        return ['no registered run']
+    found = [] if a.stream in plan['streams'] else [
+        f'streams {a.stream} instead of ' + ' or '.join(map(str, plan['streams']))]
+    for name in ('paths', 'batch', 'estimator'):
+        values = {cell[name] for row in cells for cell in row['cells']}
+        if values != {plan[name]}:
+            found.append(f'{name} {", ".join(map(str, sorted(values)))} instead of {plan[name]}')
+    return found
+
+
 def selected(records, a):
     cells = {}
     for row in records:
@@ -36,7 +50,8 @@ def selected(records, a):
         share = float(row['max_share'])
         if (paths < 2 or not np.isfinite([mean, se]).all() or np.any(se < 0) or not 0 <= share <= 1):
             raise ValueError(f'E_CELLS invalid estimate at {key}')
-        cells[key] = dict(paths=paths, mean=mean, se=se, max_share=share, **{
+        cells[key] = dict(paths=paths, mean=mean, se=se, max_share=share, batch=int(row.get('batch') or BATCH),
+                          estimator=row.get('estimator') or 'unguided', **{
             k: None if row[k] in ('', None) else float(row[k])
             for k in ('batch_median_over_mean', 'batch_median_over_mean_s0_to_stream')})
     return cells
@@ -176,15 +191,20 @@ def statistics(rows, s, case=None):
             stats[g][name] = summarize(subset, i, s, exact, g == 'judged')
     verdicts = [st['verdict'] for st in stats['judged'].values()]
     verdict = next((v for v in ('INCONCLUSIVE', 'FAIL') if v in verdicts), 'PASS')
-    return dict(direct_scale=s['direct_scale'], groups=stats, verdict=verdict)
+    # Agreement checks that fail stay visible when a precision shortfall makes the verdict INCONCLUSIVE.
+    failed = [name for name, st in stats['judged'].items()
+              if any(ok is False for check, ok in st.get('checks', {}).items() if check != 'precision')]
+    return dict(direct_scale=s['direct_scale'], groups=stats, verdict=verdict, failed_components=failed)
 
 
 def markdown(r):
     settings = r['settings']
     judged = r['evaluation']['groups']['judged']
     precision = ', '.join(f'{name} {settings["precision"][name]:g}' for name in settings['components'])
+    failed = r['evaluation']['failed_components']
+    note = f' (agreement checks fail for {", ".join(failed)}: no pass can be declared)' if failed else ''
     lines = [f'# {r["case"].upper().replace("_TOA", "")} {"120 km" if r["case"].endswith("_toa") else "ground"} comparison at SZA {r["sza"]:g}°', '',
-             f'**{r["verdict"]}**. Compared {r["cells"]} directions and judged {judged["I"]["n"]}, '
+             f'**{r["verdict"]}**{note}. Compared {r["cells"]} directions and judged {judged["I"]["n"]}, '
              f'using streams {r["streams"]}.', '',
              f'Limits: absolute bias ≤ {settings["bias_z"]:g} SE, χ²/cell {settings["chi2_low"]:g} to '
              f'{settings["chi2_high"]:g}, and p95 abs(z) ≤ {settings["z_p95_max"]:g}. '
@@ -192,6 +212,9 @@ def markdown(r):
              f'(p95 limits: {precision}).', '',
              '| Group | Stokes | Cells | Bias (SE) | χ²/cell | Median abs(z) | p95 abs(z) | Precision p95 | Verdict |',
              '|---|---|---:|---:|---:|---:|---:|---:|---|']
+
+    if r['departures']:
+        lines[2:2] = [f'**Diagnostic, not the registered verdict**: {"; ".join(r["departures"])}.', '']
 
     def fmt(x):
         return '—' if x is None else f'{x:.6g}'
@@ -232,7 +255,7 @@ def main():
         with np.load(a.ref) as ref:
             rows = read_cells(a, ref, s)
         evaluation = statistics(rows, s, a.case)
-        report = dict(case=a.case, sza=a.sza, streams=a.stream, settings=s, cells=len(rows), missing=[],
+        report = dict(case=a.case, sza=a.sza, streams=a.stream, departures=departures(rows, a), settings=s, cells=len(rows), missing=[],
                       tails=tails(rows, a.stream), evaluation=evaluation, verdict=evaluation['verdict'])
         md = markdown(report)
         if a.json:
@@ -240,7 +263,8 @@ def main():
         if a.md:
             a.md.write_text(md)
         print(md, end='')
-        return {'PASS': 0, 'FAIL': 1, 'INCONCLUSIVE': 3}[report['verdict']]
+        # A diagnostic keeps its verdict in the report, but never exits as a registered one.
+        return 4 if report['departures'] else {'PASS': 0, 'FAIL': 1, 'INCONCLUSIVE': 3}[report['verdict']]
     except (ValueError, OSError, KeyError, IndexError, TypeError) as exc:
         p.exit(2, f'{exc}\n')
 

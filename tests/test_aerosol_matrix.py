@@ -251,9 +251,9 @@ def test_guide_keeps_the_four_component_means_of_two_aerosols(inputs, tmp_path, 
     field.L = np.exp(rng.normal(0., 1., field.L.shape)) * .01
     field.C[..., 0] = np.exp(rng.normal(0., 1., field.C.shape[:2])) * .01
     estimates = []
-    for settings, paths in ((dict(ref=.25), 48000), (dict(guide=field, ref=.01, floor=1e-5), 48000)):
+    for seed, settings, paths in ((29, dict(ref=.25), 48000), (31, dict(guide=field, ref=.01, floor=1e-5), 48000)):
         cfg = estimator.Config(opt, *view, stokes=True, components=4, **settings)
-        rng = np.random.default_rng(29)
+        rng = np.random.default_rng(seed)
         scores = np.concatenate([estimator.run(cfg, 4000, rng)[0][:, 0] for _ in range(paths // 4000)])
         estimates.append((scores.mean(0), scores.std(0, ddof=1) / np.sqrt(paths)))
     (plain, plain_se), (guided, guided_se) = estimates

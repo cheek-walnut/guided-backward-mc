@@ -5,6 +5,7 @@ import csv
 from itertools import product
 import json
 from pathlib import Path
+import re
 import sys
 
 import numpy as np
@@ -143,6 +144,48 @@ def test_verdict_ranks_inconclusive_above_fail_and_fail_above_pass():
     assert judge.statistics(rows, s)['verdict'] == 'INCONCLUSIVE'
 
 
+def test_a_failing_component_is_named_when_another_lacks_precision():
+    """A wrong V sign must stay visible although Q alone already makes the verdict INCONCLUSIVE."""
+    rows = judged_rows(reference=(1., .02, .01, .005))
+    for row in rows:
+        row['cells'][0]['se'][1] = .01
+        row['cells'][0]['mean'][3] *= -1.
+    s = judge.settings('e4', 60)
+    result = judge.statistics(rows, s)
+    assert result['verdict'] == 'INCONCLUSIVE' and 'V' in result['failed_components']
+    assert result['groups']['judged']['V']['verdict'] == 'FAIL'
+    report = dict(case='e4', sza=60, streams=[0], departures=[], settings=s, cells=54, evaluation=result,
+                  verdict=result['verdict'], tails=dict(max_share=None, min_batch_median_over_mean=None))
+    assert 'agreement checks fail for' in judge.markdown(report)
+
+
+def test_only_the_registered_streams_paths_batch_and_estimator_give_the_registered_verdict():
+    def found(case, sza, streams, **changes):
+        plan = json.loads(judge.SETTINGS.read_text())['runs'][case][str(sza)]
+        cell = {k: plan[k] for k in ('paths', 'batch', 'estimator')} | changes
+        return judge.departures([dict(cells=[cell] * len(streams))], Namespace(case=case, sza=sza, stream=streams))
+
+    assert found('e4', 96, [0, 1]) == found('e4', 80, [0, 1, 2, 3, 4]) == found('e3', 80, [0]) == found('e3', 80, [0, 1]) == []
+    for case, sza, streams, changes, word in (
+            ('e4', 96, [0], {}, 'streams'), ('e4', 96, [0, 1, 2], {}, 'streams'), ('e3', 96, [0, 1, 2], {}, 'streams'),
+            ('e4', 93, [0, 1, 2], dict(paths=10), 'paths'), ('e4', 93, [0, 1, 2], dict(batch=2000), 'batch'),
+            ('e4', 93, [0, 1, 2], dict(estimator='unguided'), 'estimator')):
+        difference, = found(case, sza, streams, **changes)
+        assert difference.startswith(word)
+
+
+def test_registered_runs_are_those_of_the_documentation():
+    text = (Path(__file__).resolve().parents[1] / 'REPRODUCE.md').read_text()
+    runs = json.loads(judge.SETTINGS.read_text())['runs']
+    rows = re.findall(r'^\| (\d+)° \| (\S+) \| (\d+) \| (\d) × ([\d,]+) \| (\d) × ([\d,]+) \|$', text, re.MULTILINE)
+    assert {row[0] for row in rows} == runs['e4'].keys() == runs['e4_toa'].keys()
+    for sza, estimator, cells, ground, paths, top, top_paths in rows:
+        assert int(cells) == (57 if int(sza) in judge.DAY else 361)
+        for case, streams, count in (('e4', ground, paths), ('e4_toa', top, top_paths)):
+            assert runs[case][sza] == dict(streams=[list(range(int(streams)))], paths=int(count.replace(',', '')),
+                                           batch=1000 if estimator == 'guided-3pass' else 2000, estimator=estimator)
+
+
 def test_circular_polarisation_is_compared_with_the_opposite_sign():
     """The registered convention compares -V of the Monte Carlo with the reference V (and +U with U)."""
     s = judge.settings('e3', 60)
@@ -242,12 +285,15 @@ def test_ground_cell_runner_collector_and_judge_work_together(tmp_path, capsys, 
     out = ground_run(case)
     assert len(list((out / f'{case}_sza60').glob('vza*_vaa*_s0.json'))) == 57
     lines = (tmp_path / 'cells.csv').read_text().splitlines()
-    assert lines[0].split(',') == list(e3.CSV_FIELDS) and len(lines) == 58
+    assert lines[0].split(',') == list(e3.CSV_FIELDS + (e3.RUN_FIELDS if case == 'e4' else ())) and len(lines) == 58
     rows = [dict(zip(lines[0].split(','), line.split(','))) for line in lines[1:]]
     assert {r['batch_median_over_mean'] for r in rows} == {'1.0'}  # one batch per cell
     assert {r['batch_median_over_mean_s0_to_stream'] for r in rows} == {'1.0'}
-    assert judge.main() == 3  # twenty paths per cell cannot meet the registered precision
-    assert 'Compared 57 directions and judged 54' in capsys.readouterr().out  # the horizon column is set apart
+    assert judge.main() == 4  # twenty paths per cell are not the registered run
+    text = capsys.readouterr().out
+    assert '**Diagnostic, not the registered verdict**' in text and 'paths 20 instead of' in text
+    assert '**INCONCLUSIVE**' in text  # and cannot meet the registered precision
+    assert 'Compared 57 directions and judged 54' in text  # the horizon column is set apart
 
 
 def test_collection_refuses_a_stream_choice(tmp_path, monkeypatch, capsys):
@@ -262,6 +308,8 @@ def test_judge_exit_status_follows_the_verdict(ground_run, monkeypatch, verdict,
     ground_run('e1')
     statistics = judge.statistics
     monkeypatch.setattr(judge, 'statistics', lambda *args, **kwargs: dict(statistics(*args, **kwargs), verdict=verdict))
+    assert judge.main() == 4  # twenty paths per cell are a diagnostic whatever their verdict
+    monkeypatch.setattr(judge, 'departures', lambda *args: [])
     assert judge.main() == status
 
 

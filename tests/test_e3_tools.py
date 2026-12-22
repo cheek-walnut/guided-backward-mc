@@ -196,7 +196,10 @@ def test_only_the_registered_streams_paths_batch_and_estimator_give_the_register
 
 
 def test_registered_runs_are_those_of_the_documentation():
-    text = (Path(__file__).resolve().parents[1] / 'REPRODUCE.md').read_text()
+    document = Path(__file__).resolve().parents[1] / 'REPRODUCE.md'
+    if not document.exists():
+        pytest.skip('the installed package carries no documentation')
+    text = document.read_text()
     runs = json.loads(judge.SETTINGS.read_text())['runs']
     rows = re.findall(r'^\| (\d+)° \| (\S+) \| (\d+) \| (\d) × ([\d,]+) \| (\d) × ([\d,]+) \|$', text, re.MULTILINE)
     assert {row[0] for row in rows} == runs['e4'].keys() == runs['e4_toa'].keys()

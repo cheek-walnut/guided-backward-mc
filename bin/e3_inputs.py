@@ -52,9 +52,9 @@ def reference(path, case, height):
         return axes, [f[name][iz, :, ia] for name in names]
 
 
-def extract(src, out, name='e3'):
-    cases, species = SETS[name]
-    files = verified_files(src, name)
+def extract(src, out, input_set='e3'):
+    cases, species = SETS[input_set]
+    files = verified_files(src, input_set)
     tables = {k: (*table(files[f'{k}.cdf'][0]), files[f'{k}.cdf'][1]) for k in species}
     packed = {}
     for case in cases:

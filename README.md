@@ -30,7 +30,7 @@ Engine comparison in [sosfuse2 v1.10.5 docs/VALIDATION.md Figure 1](https://gith
 **Validation.** The IPRT E1 benchmark checks pure Rayleigh intensity against SMART-G.
 In IPRT E3, unguided ground-level $I,Q,U,V$ for desert dust with molecular absorption at 450 nm passed the comparison with published SMART-G values at solar zenith angles of 93° and 96° using the opposite sign for MC $V$.
 Daytime checks at 60° and 80° passed for E3 and the Rayleigh-only E1 control; at 80° the E3 check needed a second stream to meet its precision limit. [E3 results and reproduction](REPRODUCE.md#iprt-phase-iii-e3)
-IPRT E4 adds a stratospheric sulfate layer. Its ground-level $I,Q,U,V$ passed the same limits against SMART-G at 60°, 80°, 93° and 96°, again with the opposite sign for MC $V$; at 93° and 96° the paths are guided. [E4 results and reproduction](REPRODUCE.md#iprt-phase-iii-e4)
+IPRT E4 adds a stratospheric sulfate layer and asks for $I,Q,U,V$ at the ground and at 120 km, for eight solar zenith angles from 30° to 99°, 19 viewing zenith angles and 19 azimuths. Its ground-level $I,Q,U,V$ passed the same limits against SMART-G at 60°, 80°, 93° and 96°, again with the opposite sign for MC $V$; at 93° and 96° the paths are guided. [E4 results and reproduction](REPRODUCE.md#iprt-phase-iii-e4)
 Refraction, wavelengths other than 450 nm and the remaining E3 angles are untested, and at 96° the statistical errors of SMART-G dominate the E4 comparison. [Evidence and limits](LIMITATIONS.md)
 
 MYSTIC provides an external intensity comparison for the Figure 1 view through a solar zenith angle of 105°.

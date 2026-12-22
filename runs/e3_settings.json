@@ -106,5 +106,86 @@
       "U": 0.003,
       "V": 0.0002
     }
+  },
+  "e4_day": {
+    "components": [
+      "I",
+      "Q",
+      "U",
+      "V"
+    ],
+    "sign": {
+      "U": 1,
+      "V": -1
+    },
+    "direct_scale": 1.0,
+    "bias_z": 3.08,
+    "exclude_vza": [
+      90
+    ],
+    "aureole_deg": 0,
+    "chi2_low": 0.41,
+    "chi2_high": 1.59,
+    "z_p95_max": 2.74,
+    "precision": {
+      "I": 0.0025,
+      "Q": 0.0005,
+      "U": 0.0005,
+      "V": 2e-05
+    }
+  },
+  "e4_sza93": {
+    "components": [
+      "I",
+      "Q",
+      "U",
+      "V"
+    ],
+    "sign": {
+      "U": 1,
+      "V": -1
+    },
+    "direct_scale": 1.0,
+    "bias_z": 3.08,
+    "exclude_vza": [
+      90
+    ],
+    "aureole_deg": 0,
+    "chi2_low": 0.764,
+    "chi2_high": 1.236,
+    "z_p95_max": 2.27,
+    "precision": {
+      "I": 0.003,
+      "Q": 0.0015,
+      "U": 0.0015,
+      "V": 0.0001
+    }
+  },
+  "e4_sza96": {
+    "components": [
+      "I",
+      "Q",
+      "U",
+      "V"
+    ],
+    "sign": {
+      "U": 1,
+      "V": -1
+    },
+    "direct_scale": 1.0,
+    "bias_z": 3.08,
+    "exclude_vza": [
+      90
+    ],
+    "aureole_deg": 0,
+    "chi2_low": 0.764,
+    "chi2_high": 1.236,
+    "z_p95_max": 2.27,
+    "precision": {
+      "I": 0.006,
+      "Q": 0.0035,
+      "U": 0.003,
+      "V": 0.0002
+    }
   }
 }

@@ -1,4 +1,4 @@
-"""Verify the IPRT downloads and extract the E1/E3 ground reference at 450 nm."""
+"""Verify the IPRT downloads and extract the E1/E3 or E4 inputs and ground reference at 450 nm."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -7,12 +7,14 @@ import shutil
 import numpy as np
 
 
-MANIFEST = Path(__file__).resolve().parents[1] / 'runs/inputs/e3.sha256'
+MANIFESTS = Path(__file__).resolve().parents[1] / 'runs/inputs'
+# Reference cases and phase tables of each input set.
+SETS = {'e3': (('e1', 'e3'), ('desert',)), 'e4': (('e4',), ('desert', 'sulfate'))}
 
 
-def verified_files(folder):
+def verified_files(folder, name):
     files = {}
-    for line in MANIFEST.read_text().splitlines():
+    for line in (MANIFESTS / f'{name}.sha256').read_text().splitlines():
         digest, name = line.split()
         path = folder / name
         if name.endswith('.nc') and not path.exists():
@@ -49,29 +51,31 @@ def ground(path, case):
         return axes, {k: f[name][iz, :, ia] for k, name in zip((case, case + '_std'), names)}
 
 
-def extract(src, out):
-    files = verified_files(src)
-    desert, digest = files['desert.cdf']
-    data, ssa = table(desert)
+def extract(src, out, name='e3'):
+    cases, species = SETS[name]
+    files = verified_files(src, name)
+    tables = {k: (*table(files[f'{k}.cdf'][0]), files[f'{k}.cdf'][1]) for k in species}
     packed = {}
-    for case in ('e1', 'e3'):
+    for case in cases:
         axes, arrays = ground(files[f'iprt_phase3_{case}.nc'][0], case)
         if any(k in packed and not np.array_equal(packed[k], v) for k, v in axes.items()):
-            raise ValueError('E_REF_GRID E1/E3 coordinates differ')
+            raise ValueError('E_REF_GRID reference coordinates differ')
         packed.update(axes, **arrays)
     out.mkdir(parents=True, exist_ok=True)
     for name, (path, _) in files.items():
         if name.endswith('.dat') and path.resolve() != (out / name).resolve():
             shutil.copyfile(path, out / name)
-    header = (f'ssa {ssa:.17g}\nwavelength_um 0.45\nsource_sha256 {digest}\n'
-              'columns theta_deg P11 P12 P33 P34 P22 P44')
-    np.savetxt(out / 'desert_450nm.dat', data, fmt='%.9g', header=header)
+    for k, (data, ssa, digest) in tables.items():
+        header = (f'ssa {ssa:.17g}\nwavelength_um 0.45\nsource_sha256 {digest}\n'
+                  'columns theta_deg P11 P12 P33 P34 P22 P44')
+        np.savetxt(out / f'{k}_450nm.dat', data, fmt='%.9g', header=header)
     np.savez_compressed(out / 'smartg_ground.npz', **packed)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--iprt', type=Path, required=True, help='Directory holding the five downloaded IPRT files')
+    p.add_argument('--iprt', type=Path, required=True, help='Directory holding the downloaded IPRT files')
+    p.add_argument('--set', choices=SETS, default='e3', help='e3: E1 and E3 (default); e4: E4')
     p.add_argument('--out', type=Path, required=True, help='Directory for the extracted 450 nm inputs and ground reference')
     args = p.parse_args()
     try:
@@ -81,7 +85,7 @@ def main():
             raise
         p.exit(2, 'netCDF4 is required. Install the test extra with python -m pip install ".[test]".\n')
     try:
-        extract(args.iprt, args.out)
+        extract(args.iprt, args.out, args.set)
     except (OSError, ValueError) as exc:
         p.exit(2, f'{exc}\n')
 

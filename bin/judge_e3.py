@@ -1,4 +1,4 @@
-"""Judge ground Stokes cells against SMART-G with the registered E1/E3 settings."""
+"""Judge Stokes cells against SMART-G with the registered E1, E3 and E4 settings."""
 import argparse
 import csv
 import json
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from e3 import STOKES, MEANS, ERRORS, collect_rows
+from e3 import CASES, STOKES, MEANS, ERRORS, collect_rows
 
 
 SETTINGS = Path(__file__).resolve().parents[1] / 'runs/e3_settings.json'
@@ -216,7 +216,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--cells', type=Path, required=True, help='Cell summary CSV or run directory')
     p.add_argument('--ref', type=Path, required=True, help='smartg_ground.npz written by e3_inputs.py')
-    p.add_argument('--case', choices=('e1', 'e3'), required=True, help='Case to judge')
+    p.add_argument('--case', choices=CASES, required=True, help='Case to judge')
     p.add_argument('--sza', type=int, required=True, help='Solar zenith angle in degrees')
     p.add_argument('--stream', type=int, nargs='+', default=[0], help='Streams to pool by path count (default: 0)')
     p.add_argument('--json', type=Path, help='Write the full report to this JSON file')

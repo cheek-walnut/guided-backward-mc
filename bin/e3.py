@@ -1,4 +1,4 @@
-"""Run independent ground-view cells for IPRT E1 or E3."""
+"""Run independent view cells for IPRT E1, E3 or E4."""
 import argparse
 import csv
 from contextlib import nullcontext
@@ -21,7 +21,13 @@ from gmc.geometry import Shells
 from gmc.scene import line_of_sight, meridian_rotation
 
 E3_SEED = 0x78c42607  # First entropy word of the archived E3 benchmark.
-BATCH = 20000
+E4_SEED = 0x5e4a91c3
+BATCH = 20000  # E1 and E3 archive, and the default for E4
+# Seed root, sensor height in km and aerosol boxes (table, bottom, top, optical depth) of each case.
+DUST, SULFATE = ('desert', 0., 3., .5), ('sulfate', 20., 21., .05)
+CASES = {'e1': (E3_SEED, 0., ()), 'e3': (E3_SEED, 0., (DUST,)), 'e4': (E4_SEED, 0., (DUST, SULFATE)),
+         'e4_toa': (E4_SEED, 120., (DUST, SULFATE))}
+TABLES = {'desert': 'aerosol_table', 'sulfate': 'sulfate_table'}
 STOKES = 'IQUV'
 CELL_KEY = ('case', 'sza', 'vza', 'vaa', 'stream')
 MEANS = tuple(f'mean_{k}' for k in STOKES)
@@ -31,20 +37,21 @@ CSV_FIELDS = (*CELL_KEY, 'paths', *MEANS, *ERRORS, 'max_share', 'top_sq_share',
 
 
 def configuration(a, vza, vaa):
-    if a.case == 'e1':
+    _, height, aerosols = CASES[a.case]
+    if not aerosols:
         opt = optics.rayleigh(a.tau_sca, wavelength_nm=450.0)
     else:
-        opt = optics.layers(a.tau_sca, a.tau_abs,
-                            aerosol=optics.AerosolBox(table=a.aerosol_table, bottom=0.0, top=3.0,
-                                                      tau=0.5, ssa=None),
+        boxes = [optics.AerosolBox(getattr(a, TABLES[name]), bottom, top, tau) for name, bottom, top, tau in aerosols]
+        opt = optics.layers(a.tau_sca, a.tau_abs, aerosol=boxes,
                             albedo=0.0, depol=0.03, radius=6371.0, wavelength_nm=450.0)
-    el, az = 90.0 - vza, -vaa
+    # From the top the reference view at azimuth VAA looks down, away from the ground view of the same azimuth.
+    el, az = (vza - 90.0, 180.0 - vaa) if height else (90.0 - vza, -vaa)
     shells = Shells(opt.z, opt.radius)
     shells.trace_chunk = 1024
-    cfg = estimator.Config(opt, *line_of_sight(opt, a.sza, 0.0, el, az), ref=0.25, stokes=True,
+    cfg = estimator.Config(opt, *line_of_sight(opt, a.sza, height, el, az), ref=0.25, stokes=True,
                            reference_rotation_deg=meridian_rotation(el, az), shells=shells,
-                           components=4, aerosol_direct=a.case == 'e3')
-    return cfg, list(opt.aer_sphere_mean) if a.case == 'e3' else []
+                           components=4, aerosol_direct=bool(aerosols))
+    return cfg, list(opt.aer_sphere_mean) if aerosols else []
 
 
 def reuse(path, settings):
@@ -89,13 +96,17 @@ def publish(path, result, settings):
 def cell(job, a):
     vza, vaa, paths = job
     path = a.out / f'{a.case}_sza{a.sza:g}' / f'vza{vza:g}_vaa{vaa:g}_s{a.stream}.json'
-    settings = dict(case=a.case, sza=a.sza, vza=vza, vaa=vaa, seed_root=hex(E3_SEED),
+    seed, height, aerosols = CASES[a.case]
+    settings = dict(case=a.case, sza=a.sza, vza=vza, vaa=vaa, seed_root=hex(seed),
                     stream=a.stream, requested=paths, paths=paths, components=4,
-                    dust_tau=0.5, batch=BATCH, input_sha256=a.digests, unit='X/E0')
+                    dust_tau=0.5, batch=a.batch, input_sha256=a.digests, unit='X/E0')
+    if SULFATE in aerosols:
+        settings.update(sulfate_tau=SULFATE[-1], sensor_km=height)
     if reuse(path, settings):
         return
     cfg, sphere_mean = configuration(a, vza, vaa)
-    rng = np.random.default_rng([E3_SEED, int(a.sza), int(vza), int(vaa), a.stream])
+    key = [seed, int(a.sza), int(vza), int(vaa), a.stream]
+    rng = np.random.default_rng([*key, int(height)] if height else key)
     total = np.zeros(4)
     second = np.zeros_like(total)
     order_sum = np.zeros(len(estimator.ORDERS))
@@ -103,8 +114,8 @@ def cell(job, a):
     dust_sum, dust_sq, cross = np.zeros((3, 4))
     batch_means = []
     events, peak, peak_sq = 0, 0., 0.
-    for offset in range(0, paths, BATCH):
-        scores, stats = estimator.run(cfg, min(BATCH, paths - offset), rng)
+    for offset in range(0, paths, a.batch):
+        scores, stats = estimator.run(cfg, min(a.batch, paths - offset), rng)
         x = scores[:, 0, :]
         i = scores[:, :, 0]
         total += x.sum(0)
@@ -115,7 +126,7 @@ def cell(job, a):
         peak = max(peak, x[:, 0].max())
         peak_sq = max(peak_sq, np.square(x[:, 0]).max())
         events += stats['events']
-        if a.case == 'e3':
+        if aerosols:
             dust = stats['aerosol_direct']
             dust_sum += dust.sum(0)
             dust_sq += (dust*dust).sum(0)
@@ -129,7 +140,7 @@ def cell(job, a):
                   order_i_mean=order_mean.tolist(), order_i_se=order_se.tolist(), batch_means=batch_means,
                   max_share=peak / total[0] if total[0] else 0.,
                   top_sq_share=peak_sq / second[0] if second[0] else 0.)
-    if a.case == 'e3':
+    if aerosols:
         d = dust_sum / paths
         dvar = np.maximum(dust_sq / paths - d**2, 0.) / (paths - 1)
         cov = (cross / paths - mean*d) / (paths - 1)
@@ -144,7 +155,7 @@ def batch_ratio(batches):
     return float(np.median(batches) / mean) if mean > 0 else None
 
 
-def collect_rows(folder, pattern='e[13]_sza*'):
+def collect_rows(folder, pattern='e[134]*_sza*'):
     """Summarize four-component run JSONs in coordinate and stream order."""
     records = {}
     inputs = {}
@@ -156,20 +167,21 @@ def collect_rows(folder, pattern='e[13]_sza*'):
         if path.relative_to(folder).as_posix() != relative or key in records:
             raise ValueError(f'E_CELLS duplicate or inconsistent coordinates in {path}')
         paths = c['paths']
-        if (case not in ('e1', 'e3') or type(stream) is not int or stream < 0
+        if (case not in CASES or type(stream) is not int or stream < 0
                 or type(paths) is not int or paths < 2 or paths != c['requested']
                 or c['unit'] != 'X/E0' or c['components'] != 4 or c['dust_tau'] != 0.5
-                or c['seed_root'] not in (E3_SEED, hex(E3_SEED)) or c['batch'] != BATCH):
+                or c['seed_root'] not in (CASES[case][0], hex(CASES[case][0]))
+                or type(c['batch']) is not int or c['batch'] < 1 or (case in ('e1', 'e3') and c['batch'] != BATCH)):
             raise ValueError(f'E_CELLS incompatible settings in {path}')
         digests = c['input_sha256']
-        names = {'tau_sca'} if case == 'e1' else {'tau_sca', 'tau_abs', 'aerosol_table'}
+        names = {'tau_sca', *(TABLES[box[0]] for box in CASES[case][2])} | ({'tau_abs'} if CASES[case][2] else set())
         if (set(digests) != names or not all(re.fullmatch('[0-9a-f]{64}', h) for h in digests.values())
                 or inputs.setdefault(case, digests) != digests):
             raise ValueError(f'E_CELLS incompatible inputs in {path}')
         mean, se = (np.asarray(c[k], dtype=float) for k in ('mean', 'se'))
         batches = np.asarray(c['batch_means'], dtype=float)
         if (mean.shape != (4,) or se.shape != (4,) or not np.isfinite([mean, se]).all() or np.any(se < 0)
-                or batches.shape != ((paths + BATCH - 1) // BATCH,) or not np.isfinite(batches).all()
+                or batches.shape != ((paths + c['batch'] - 1) // c['batch'],) or not np.isfinite(batches).all()
                 or any(not 0 <= c[k] <= 1 for k in ('max_share', 'top_sq_share'))):
             raise ValueError(f'E_CELLS invalid estimates in {path}')
         row = {k: c[k] for k in (*CELL_KEY, 'paths', 'max_share', 'top_sq_share')}
@@ -202,7 +214,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--collect', type=Path, help='Summarize cell JSON files under this run directory')
     p.add_argument('--csv', type=Path, help='Destination for --collect')
-    p.add_argument('--case', choices=('e1', 'e3'), help='e1: Rayleigh only; e3: with molecular absorption and desert dust')
+    p.add_argument('--case', choices=CASES, help='e1: Rayleigh only; e3: with molecular absorption and desert dust; '
+                   'e4: e3 with stratospheric sulfate; e4_toa: e4 seen from 120 km')
     p.add_argument('--sza', type=int, help='Solar zenith angle in degrees, on the reference grid')
     grid = p.add_mutually_exclusive_group()
     grid.add_argument('--grid', choices=('full', 'day57'),
@@ -211,7 +224,8 @@ def main():
     p.add_argument('--paths', type=int, help='Paths per cell')
     p.add_argument('--stream', type=int, help='Stream index, the last word of the random key (default: 0)')
     p.add_argument('--out', type=Path, help='Run directory; receives one JSON per cell and stream')
-    p.add_argument('--inputs', type=Path, help='Directory written by e3_inputs.py')
+    p.add_argument('--inputs', type=Path, help='Directory written by e3_inputs.py with --set e4 for e4')
+    p.add_argument('--batch', type=int, default=BATCH, help='Paths traced at once; part of the random sequence (default: 20000)')
     p.add_argument('--jobs', type=int, default=1, help='Worker processes (default: 1)')
     a = p.parse_args()
     try:
@@ -225,8 +239,10 @@ def main():
         if None in (a.case, a.sza, a.inputs, a.out, a.paths) or not (a.grid or a.view):
             p.error('provide --case, --sza, --inputs, --out, --paths and --grid or --view')
         a.stream = 0 if a.stream is None else a.stream
-        if a.jobs < 1 or a.stream < 0 or a.paths < 2:
-            p.error('expected positive jobs, nonnegative stream and at least two paths')
+        if a.jobs < 1 or a.stream < 0 or a.paths < 2 or a.batch < 1:
+            p.error('expected positive jobs and batch, nonnegative stream and at least two paths')
+        if a.case in ('e1', 'e3') and a.batch != BATCH:
+            p.error(f'{a.case} cells use batches of {BATCH} paths')
         with np.load(a.inputs / 'smartg_ground.npz') as ref:
             if a.sza not in ref['sza']:
                 p.error('SZA outside the reference grid')
@@ -237,10 +253,11 @@ def main():
             jobs = [(float(vza), float(vaa), a.paths) for vza, vaa in views]
         a.tau_sca = a.inputs / 'tau_rayleigh_450nm_usstd.dat'
         files = {'tau_sca': a.tau_sca}
-        if a.case == 'e3':
-            a.tau_abs = a.inputs / 'tau_absorption_450nm_usstd.dat'
-            a.aerosol_table = a.inputs / 'desert_450nm.dat'
-            files.update(tau_abs=a.tau_abs, aerosol_table=a.aerosol_table)
+        if CASES[a.case][2]:
+            a.tau_abs = files['tau_abs'] = a.inputs / 'tau_absorption_450nm_usstd.dat'
+        for name, *_ in CASES[a.case][2]:
+            files[TABLES[name]] = a.inputs / f'{name}_450nm.dat'
+            setattr(a, TABLES[name], files[TABLES[name]])
         a.digests = {key: hashlib.sha256(path.read_bytes()).hexdigest() for key, path in files.items()}
         work = partial(cell, a=a)
         with Pool(a.jobs) if a.jobs > 1 else nullcontext() as pool:

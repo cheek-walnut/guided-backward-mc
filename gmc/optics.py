@@ -220,12 +220,16 @@ def layers(tau_sca_file, tau_abs_file=None, aerosol=None, albedo=0.0, depol=0.03
 
     A box adds uniform aerosol extinction between two levels. Its table has header
     values ssa and wavelength_um, followed by theta_deg, P11, P12, P33, P34, P22, P44.
+    aerosol takes one AerosolBox, or two with tables on the same angles, one scatterer each.
     """
+    boxes = [] if aerosol is None else [aerosol] if isinstance(aerosol, AerosolBox) else list(aerosol)
+    if len(boxes) > 2:
+        raise ValueError('E_AEROSOL_LEVELS: expected at most two aerosol boxes')
     digests = {}
 
     def read(path, role):
         raw = Path(path).read_bytes()
-        if aerosol is not None or tau_abs_file is not None:
+        if boxes or tau_abs_file is not None:
             digests[role] = hashlib.sha256(raw).hexdigest()
         return raw.decode('utf-8')
 
@@ -254,28 +258,34 @@ def layers(tau_sca_file, tau_abs_file=None, aerosol=None, albedo=0.0, depol=0.03
 
     mu, p11, cdf = np.array([-1., 1.]), np.ones((2, 2)), np.tile([0., 1.], (2, 1))
     theta = matrices = means = None
-    if aerosol is not None:
-        if aerosol.bottom not in z or aerosol.top not in z or aerosol.bottom >= aerosol.top:
+    for k, box in enumerate(boxes):
+        if box.bottom not in z or box.top not in z or box.bottom >= box.top:
             raise ValueError('E_AEROSOL_LEVELS: box must span complete layers')
-        if not np.isfinite(aerosol.tau) or aerosol.tau < 0:
+        if not np.isfinite(box.tau) or box.tau < 0:
             raise ValueError('E_OPTICS_PARAMETER: aerosol tau must be finite and nonnegative')
-        ssa, theta, matrix, mu, p, row, mean = _aerosol_table(aerosol.table, read(aerosol.table, 'aerosol'),
-                                                            float(wavelength_nm))
-        if aerosol.ssa is not None:
-            ssa = aerosol.ssa
+        ssa, angles, matrix, cosines, p, row, mean = _aerosol_table(
+            box.table, read(box.table, 'aerosol2' if k else 'aerosol'), float(wavelength_nm))
+        if box.ssa is not None:
+            ssa = box.ssa
         if not 0 <= ssa <= 1:
             raise ValueError('E_OPTICS_PARAMETER: aerosol ssa must be in [0, 1]')
-        inside = (z[:-1] >= aerosol.bottom) & (z[1:] <= aerosol.top)
-        extinction = aerosol.tau / (aerosol.top - aerosol.bottom)
+        inside = (z[:-1] >= box.bottom) & (z[1:] <= box.top)
+        extinction = box.tau / (box.top - box.bottom)
         ext[inside] += extinction
-        sca[inside, 1] = extinction * ssa
-        matrices = np.stack([matrix, np.zeros_like(matrix)])
-        matrices[1, 0] = 1.
-        means = (mean, 1.)
-        p11 = np.stack([p, np.ones_like(p)])
-        cdf = np.stack([row, (mu + 1.) / 2])
-        if np.any(np.diff(cdf[1]) <= 0):
-            raise ValueError(f'E_AEROSOL_TABLE: {aerosol.table}:1 isotropic CDF cannot resolve the angle grid')
+        sca[inside, k + 1] = extinction * ssa
+        if k == 0:
+            theta, mu = angles, cosines
+            matrices = np.stack([matrix, np.zeros_like(matrix)])
+            matrices[1, 0] = 1.
+            means = (mean, 1.)
+            p11 = np.stack([p, np.ones_like(p)])
+            cdf = np.stack([row, (mu + 1.) / 2])
+            if np.any(np.diff(cdf[1]) <= 0):
+                raise ValueError(f'E_AEROSOL_TABLE: {box.table}:1 isotropic CDF cannot resolve the angle grid')
+        else:
+            if not np.array_equal(angles, theta):
+                raise ValueError(f'E_AEROSOL_TABLE: {box.table}:1 angles differ from {boxes[0].table}')
+            matrices[1], p11[1], cdf[1], means = matrix, p, row, (means[0], mean)
     return Optics(z=z, ext=ext, sca=sca, mu=mu, p11=p11, cdf=cdf,
                   albedo=float(albedo), depol=float(depol), radius=float(radius), wavelength_nm=float(wavelength_nm),
                   input_sha256=digests,

@@ -4,7 +4,7 @@ from hashlib import sha256
 import numpy as np
 import pytest
 
-from gmc import estimator, optics, phase
+from gmc import estimator, guide, optics, phase
 from gmc.scene import line_of_sight
 
 
@@ -238,6 +238,27 @@ def test_splitting_one_aerosol_over_both_scatterers_changes_nothing_on_average(i
                                phase.row_times_mueller(np.eye(4), two, np.array([.2, .4, .4]), u, v), rtol=1e-14, atol=1e-16)
     first, second = (run(opt)[0][:, 1] for opt in (one, two))
     np.testing.assert_allclose(first, second, rtol=1e-12, atol=1e-16)  # the same draws give the same first order
+
+
+def test_guide_keeps_the_four_component_means_of_two_aerosols(inputs, tmp_path, small_guide_grid):
+    """A positive guide field unrelated to the physics may change the errors of I, Q, U and V, not their means."""
+    path, dust = inputs
+    write_table(tmp_path / 'upper.dat', ANGLE, ELEMENTS * np.array([1., 2., 1., 1., 3., 1.])[:, None])  # stronger P12 and P34
+    opt = optics.layers(path, aerosol=(dust, optics.AerosolBox(tmp_path / 'upper.dat', bottom=3., top=6., tau=.3)))
+    view = line_of_sight(opt, 88., 0., 32., 43.)
+    rng = np.random.default_rng(5)
+    field = guide.Guide(opt)
+    field.L = np.exp(rng.normal(0., 1., field.L.shape)) * .01
+    field.C[..., 0] = np.exp(rng.normal(0., 1., field.C.shape[:2])) * .01
+    estimates = []
+    for settings, paths in ((dict(ref=.25), 48000), (dict(guide=field, ref=.01, floor=1e-5), 48000)):
+        cfg = estimator.Config(opt, *view, stokes=True, components=4, **settings)
+        rng = np.random.default_rng(29)
+        scores = np.concatenate([estimator.run(cfg, 4000, rng)[0][:, 0] for _ in range(paths // 4000)])
+        estimates.append((scores.mean(0), scores.std(0, ddof=1) / np.sqrt(paths)))
+    (plain, plain_se), (guided, guided_se) = estimates
+    assert np.all(np.abs(plain) > 5 * plain_se)  # every component carries a signal
+    assert np.all(np.abs(guided - plain) < 4 * np.hypot(plain_se, guided_se)), (plain, plain_se, guided, guided_se)
 
 
 def test_circular_coupling_and_wavelength_checks(inputs, mixed):

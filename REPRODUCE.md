@@ -348,6 +348,38 @@ python bin/judge_e3.py --cells work/e3-cells --ref work/e3-inputs/smartg_ground.
   --case e3 --sza 80 --stream 0 1
 ```
 
+## IPRT Phase III E4
+
+E4 adds sulfate between 20 and 21 km, with an optical depth of 0.05, to the E3 atmosphere.
+The case definition asks for $I,Q,U,V$ at the ground and at 120 km, for solar zenith angles of 30°, 60°, 80°, 87°, 90°, 93°, 96° and 99°, 19 viewing zenith angles from 0° to 90° and viewing azimuths from 0° to 180° in 10° steps. [Case definition](https://www.libradtran.org/iprt/doku.php?id=intercomparisons:e4_aerosol_stratos)
+A ground view looks up and a view from 120 km looks down.
+All angles are those at the sensor.
+In the SMART-G files the view from 120 km at azimuth VAA points away from the ground view of the same azimuth, so VAA 180° looks towards the solar side. [View directions](bin/e3.py)
+
+**Registered plan.** The following rules were fixed before the runs they judge.
+
+- The verdict rests on the ground cells at 93° and 96° (full grid) and at 60° and 80° (viewing azimuths 10°, 90° and 170°), with the E3 limits and the E3 sign of $V$ unchanged. E4 passes if 93° and 96° pass and neither daytime check fails.
+- The other ground angles are an extension. 30° uses the daytime cells and limits, 87° and 90° the limits of 93°, and 99° those of 96°.
+- The 120 km sensor is a second extension. It judges the 14 viewing zenith angles up to 81°. Views from 84° to 90° pass above 84 km, where the reference holds zeros and errors of zero, and are reported separately. Each angle keeps its ground precision limits. The χ² and $|z|$ limits follow the E3 rule for the smaller number of cells: $1\pm3.08\sqrt{2/n}$ and $1.96+0.308\sqrt{342/n}$.
+- A precision shortfall gives INCONCLUSIVE and permits another stream on the same cells. A FAIL is not rerun with new random numbers, and no cell is removed after its residual is seen.
+- Cells below 90° are unguided. From 90° on they use the three-pass guide, because the sulfate layer gives the unguided estimator heavy tails in twilight. The guide changes the sampling probabilities alone. [Why the guide preserves the expectation](METHOD.md#why-the-guide-preserves-the-expectation)
+
+Pilot runs with other random streams preceded the plan. They set the path counts, chose the estimator and confirmed the view convention at 120 km, and their residuals against SMART-G were seen for views at zenith angles 0°, 48°, 70°, 78°, 81°, 88° and 89° and azimuths 0°, 10°, 90° and 170°.
+
+Each cell is split into streams of 2,000,000 unguided or 1,000,000 guided paths, traced in batches of 2,000 and 1,000.
+The registered verdict pools the streams listed here, numbered from 0.
+
+| Solar zenith angle | Estimator | Cells | Paths per cell, ground | Paths per cell, 120 km |
+|---:|---|---:|---:|---:|
+| 30° | unguided | 57 | 4 × 2,000,000 | 4 × 2,000,000 |
+| 60° | unguided | 57 | 4 × 2,000,000 | 4 × 2,000,000 |
+| 80° | unguided | 57 | 5 × 2,000,000 | 5 × 2,000,000 |
+| 87° | unguided | 361 | 2 × 2,000,000 | 2 × 2,000,000 |
+| 90° | guided-3pass | 361 | 3 × 1,000,000 | 2 × 1,000,000 |
+| 93° | guided-3pass | 361 | 3 × 1,000,000 | 2 × 1,000,000 |
+| 96° | guided-3pass | 361 | 2 × 1,000,000 | 2 × 1,000,000 |
+| 99° | guided-3pass | 361 | 2 × 1,000,000 | 2 × 1,000,000 |
+
 ## Other Table 19 checks
 
 **IPRT E1.** Begin with the fingerprinted Rayleigh profile and SMART-G reference above.

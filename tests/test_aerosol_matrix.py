@@ -203,6 +203,43 @@ def test_layer_inputs_and_errors(inputs, tmp_path):
             optics.layers(path, aerosol=box)
 
 
+def test_two_boxes_keep_their_own_layers_and_matrices(inputs, tmp_path):
+    path, dust = inputs
+    other = ELEMENTS[:, ::-1] * 2.
+    write_table(tmp_path / 'sulfate.dat', ANGLE, other)
+    np.savetxt(tmp_path / 'shifted.dat', np.column_stack((ANGLE + [0., 1., 0., 0.], ELEMENTS[[0, 1, 3, 4, 2, 5]].T)),
+               header='ssa 0.9\nwavelength_um 0.45')
+    sulfate = optics.AerosolBox(tmp_path / 'sulfate.dat', bottom=3., top=6., tau=.3, ssa=.5)
+    one, both = optics.layers(path, aerosol=dust), optics.layers(path, aerosol=(dust, sulfate))
+    np.testing.assert_allclose(both.ext, one.ext + [0., 0., .1], rtol=1e-15)
+    np.testing.assert_allclose(both.sca, one.sca + [[0., 0., 0.], [0., 0., 0.], [0., 0., .05]], rtol=1e-15)
+    alone = optics.layers(path, aerosol=sulfate)
+    for name in ('aer_matrix', 'p11', 'cdf'):
+        np.testing.assert_array_equal(getattr(both, name)[0], getattr(one, name)[0])
+        np.testing.assert_array_equal(getattr(both, name)[1], getattr(alone, name)[0])
+    assert both.aer_sphere_mean == (one.aer_sphere_mean[0], alone.aer_sphere_mean[0])
+    assert both.input_sha256 == dict(one.input_sha256, aerosol2=alone.input_sha256['aerosol'])
+    np.testing.assert_array_equal(optics.layers(path, aerosol=[dust]).ext, one.ext)
+    with pytest.raises(ValueError, match='^E_AEROSOL_TABLE: .*angles differ'):
+        optics.layers(path, aerosol=(dust, replace(sulfate, table=tmp_path / 'shifted.dat')))
+    with pytest.raises(ValueError, match='^E_AEROSOL_LEVELS: expected at most two'):
+        optics.layers(path, aerosol=(dust, sulfate, sulfate))
+
+
+def test_splitting_one_aerosol_over_both_scatterers_changes_nothing_on_average(inputs):
+    """Two boxes with the same table and half the optical depth each describe the same atmosphere as one box."""
+    path, dust = inputs
+    half = replace(dust, tau=dust.tau / 2)
+    frac = np.array([.2, .8, 0.])
+    one, two = optics.layers(path, aerosol=dust), optics.layers(path, aerosol=(half, half))
+    np.testing.assert_allclose(one.sca_total, two.sca_total, rtol=1e-14)
+    u, v = np.array([1., 0., 0.]), np.array([.3, -.4, np.sqrt(.75)])
+    np.testing.assert_allclose(phase.row_times_mueller(np.eye(4), one, frac, u, v),
+                               phase.row_times_mueller(np.eye(4), two, np.array([.2, .4, .4]), u, v), rtol=1e-14, atol=1e-16)
+    first, second = (run(opt)[0][:, 1] for opt in (one, two))
+    np.testing.assert_allclose(first, second, rtol=1e-12, atol=1e-16)  # the same draws give the same first order
+
+
 def test_circular_coupling_and_wavelength_checks(inputs, mixed):
     with pytest.raises(ValueError, match='^E_COMPONENTS:'):
         estimator.Config(mixed, *line_of_sight(mixed, 48., 0., 32., 43.), components=3)

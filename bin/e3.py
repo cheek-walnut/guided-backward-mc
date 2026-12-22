@@ -16,8 +16,9 @@ from tempfile import NamedTemporaryFile
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gmc import estimator, optics
+from gmc import build, estimator, optics
 from gmc.geometry import Shells
+from gmc.sampling import roulette_reference
 from gmc.scene import line_of_sight, meridian_rotation
 
 E3_SEED = 0x78c42607  # First entropy word of the archived E3 benchmark.
@@ -48,7 +49,13 @@ def configuration(a, vza, vaa):
     el, az = (vza - 90.0, 180.0 - vaa) if height else (90.0 - vza, -vaa)
     shells = Shells(opt.z, opt.radius)
     shells.trace_chunk = 1024
-    cfg = estimator.Config(opt, *line_of_sight(opt, a.sza, height, el, az), ref=0.25, stokes=True,
+    sun, x0, d0 = line_of_sight(opt, a.sza, height, el, az)
+    ref, floor, guide = 0.25, 0., None
+    if a.estimator != 'unguided':
+        guide = build.build(opt, a.estimator)
+        ref = roulette_reference(guide, x0, d0, sun)
+        floor = 1e-3 * ref
+    cfg = estimator.Config(opt, sun, x0, d0, guide=guide, ref=ref, floor=floor, stokes=True,
                            reference_rotation_deg=meridian_rotation(el, az), shells=shells,
                            components=4, aerosol_direct=bool(aerosols))
     return cfg, list(opt.aer_sphere_mean) if aerosols else []
@@ -101,7 +108,7 @@ def cell(job, a):
                     stream=a.stream, requested=paths, paths=paths, components=4,
                     dust_tau=0.5, batch=a.batch, input_sha256=a.digests, unit='X/E0')
     if SULFATE in aerosols:
-        settings.update(sulfate_tau=SULFATE[-1], sensor_km=height)
+        settings.update(sulfate_tau=SULFATE[-1], sensor_km=height, estimator=a.estimator)
     if reuse(path, settings):
         return
     cfg, sphere_mean = configuration(a, vza, vaa)
@@ -226,6 +233,8 @@ def main():
     p.add_argument('--out', type=Path, help='Run directory; receives one JSON per cell and stream')
     p.add_argument('--inputs', type=Path, help='Directory written by e3_inputs.py with --set e4 for e4')
     p.add_argument('--batch', type=int, default=BATCH, help='Paths traced at once; part of the random sequence (default: 20000)')
+    p.add_argument('--estimator', choices=('unguided', *build.PASSES), default='unguided',
+                   help='unguided (default), or for e4 a guide projected the indicated number of times')
     p.add_argument('--jobs', type=int, default=1, help='Worker processes (default: 1)')
     a = p.parse_args()
     try:
@@ -241,8 +250,8 @@ def main():
         a.stream = 0 if a.stream is None else a.stream
         if a.jobs < 1 or a.stream < 0 or a.paths < 2 or a.batch < 1:
             p.error('expected positive jobs and batch, nonnegative stream and at least two paths')
-        if a.case in ('e1', 'e3') and a.batch != BATCH:
-            p.error(f'{a.case} cells use batches of {BATCH} paths')
+        if a.case in ('e1', 'e3') and (a.batch != BATCH or a.estimator != 'unguided'):
+            p.error(f'{a.case} cells use unguided batches of {BATCH} paths')
         with np.load(a.inputs / 'smartg_ground.npz') as ref:
             if a.sza not in ref['sza']:
                 p.error('SZA outside the reference grid')
@@ -259,6 +268,8 @@ def main():
             files[TABLES[name]] = a.inputs / f'{name}_450nm.dat'
             setattr(a, TABLES[name], files[TABLES[name]])
         a.digests = {key: hashlib.sha256(path.read_bytes()).hexdigest() for key, path in files.items()}
+        if a.estimator != 'unguided':
+            configuration(a, *jobs[0][:2])  # builds the guide once, before the workers read it from the cache
         work = partial(cell, a=a)
         with Pool(a.jobs) if a.jobs > 1 else nullcontext() as pool:
             for _ in (pool.imap_unordered(work, jobs) if pool else map(work, jobs)):

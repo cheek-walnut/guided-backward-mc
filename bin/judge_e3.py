@@ -10,15 +10,13 @@ from e3 import CASES, STOKES, MEANS, ERRORS, collect_rows
 
 
 SETTINGS = Path(__file__).resolve().parents[1] / 'runs/e3_settings.json'
+DAY = (30, 60, 80)  # judged at viewing azimuths 10, 90 and 170 only
 LIMITS = ('bias_z', 'chi2_low', 'chi2_high', 'z_p95_max')
 VZA = (0, 9, 18, 26, 34, 41, 48, 54, 60, 65, 70, 74, 78, 81, 84, 86, 88, 89, 90)  # IPRT phase III ground grid
 
 
 def settings(case, sza):
-    if sza in (60, 80):
-        key = f'{case}_day'
-    else:
-        key = f'{case}_sza{sza:g}'
+    key = f'{case}_day' if sza in DAY else f'{case}_sza{sza:g}'
     groups = json.loads(SETTINGS.read_text())
     if key not in groups:
         raise ValueError(f'E_SETTINGS no registered settings for {case} SZA {sza:g}')
@@ -61,7 +59,7 @@ def read_cells(a, ref, s):
         raise ValueError('E_REF_GRID expected the full ground viewing grid')
     for j, z in enumerate(z_axis):
         for k, az in enumerate(az_axis):
-            if a.sza in (60, 80) and az not in (10, 90, 170):
+            if a.sza in DAY and az not in (10, 90, 170):
                 continue
             group = []
             for stream in a.stream:
@@ -111,6 +109,10 @@ def summarize(rows, i, s, exact, judge):
     if not rows:
         return dict(n=0, verdict='INCONCLUSIVE' if judge else None)
     name = STOKES[i]
+    if not judge:  # groups set apart can hold directions the reference leaves without light or an error
+        kept = [r for r in rows if exact or (r['reference'][0] > 0 and r['std'][i] > 0)]
+        if len(kept) < len(rows):
+            return dict(summarize(kept, i, s, exact, judge), without_reference=len(rows) - len(kept))
     mc = np.array([r['mc'][i] for r in rows])
     se = np.array([r['se'][i] for r in rows])
     ref = np.array([r['reference'][i] for r in rows])
@@ -181,7 +183,7 @@ def markdown(r):
     settings = r['settings']
     judged = r['evaluation']['groups']['judged']
     precision = ', '.join(f'{name} {settings["precision"][name]:g}' for name in settings['components'])
-    lines = [f'# {r["case"].upper()} ground comparison at SZA {r["sza"]:g}°', '',
+    lines = [f'# {r["case"].upper().replace("_TOA", "")} {"120 km" if r["case"].endswith("_toa") else "ground"} comparison at SZA {r["sza"]:g}°', '',
              f'**{r["verdict"]}**. Compared {r["cells"]} directions and judged {judged["I"]["n"]}, '
              f'using streams {r["streams"]}.', '',
              f'Limits: absolute bias ≤ {settings["bias_z"]:g} SE, χ²/cell {settings["chi2_low"]:g} to '

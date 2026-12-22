@@ -171,16 +171,45 @@ def test_documented_limits_are_the_registered_limits():
         assert tuple(s['precision'][c] for c in 'IQUV') == limits
 
 
+def test_e4_is_judged_with_the_e3_limits():
+    for sza in (60, 80, 93, 96):
+        assert judge.settings('e4', sza) == judge.settings('e3', sza)
+    for sza, limits in ((30, 60), (87, 93), (90, 93), (99, 96)):
+        assert judge.settings('e4', sza) == judge.settings('e3', limits)
+    for sza in (30, 60, 80, 87, 90, 93, 96, 99):  # from 120 km the views above 84 km are set apart
+        ground, top = judge.settings('e4', sza), judge.settings('e4_toa', sza)
+        n = (14 * 3 if sza in judge.DAY else 14 * 19)
+        assert top['exclude_vza'] == [84, 86, 88, 89, 90]
+        spread = 3.08 * np.sqrt(2 / n)
+        np.testing.assert_allclose([top['chi2_low'], top['chi2_high']], [1 - spread, 1 + spread], atol=6e-4)
+        assert top['z_p95_max'] == pytest.approx(1.96 + .308 * np.sqrt(342 / n), abs=6e-3)
+        assert {k: top[k] for k in ('bias_z', 'sign', 'precision')} == {k: ground[k] for k in ('bias_z', 'sign', 'precision')}
+
+
+def test_groups_set_apart_skip_directions_without_a_reference():
+    rows = judged_rows()
+    for row in rows[:10]:
+        row.update(excluded=True, vza=90)
+    rows[0]['std'] = rows[0]['std'] * [1., 1., 1., 0.]
+    rows[1]['reference'] = np.zeros(4)
+    s = dict(judge.settings('e3', 60), chi2_low=0.)
+    groups = judge.statistics(rows, s)['groups']
+    assert [groups['excluded_vza_90'][k]['n'] for k in 'IQUV'] == [9, 9, 9, 8]
+    assert groups['excluded_vza_90']['V']['without_reference'] == 2
+
+
 def write_inputs(tmp_path, case):
     """Synthetic IPRT-style inputs: profiles, a dust table and a stand-in reference on the registered grid."""
     inputs = tmp_path / 'inputs'
     inputs.mkdir()
-    (inputs / 'tau_rayleigh_450nm_usstd.dat').write_text('0 0.1\n3 0.05\n6 0\n')
-    (inputs / 'tau_absorption_450nm_usstd.dat').write_text('0 0.01\n3 0.005\n6 0\n')
+    (inputs / 'tau_rayleigh_450nm_usstd.dat').write_text('0 0.1\n3 0.05\n20 0.02\n21 0.01\n120 0\n')
+    (inputs / 'tau_absorption_450nm_usstd.dat').write_text('0 0.01\n3 0.005\n20 0\n21 0\n120 0\n')
     theta = np.linspace(0., 180., 19)
     c, s = np.cos(np.deg2rad(theta)), np.sin(np.deg2rad(theta))
-    np.savetxt(inputs / 'desert_450nm.dat', np.column_stack((theta, 1. + c, -.1 * s, .5 * c, .05 * s, 1. + c ** 2, .4 * c)),
-               header='ssa 0.9\nwavelength_um 0.45')
+    for name, ssa in (('desert', .9), ('sulfate', 1.)):
+        np.savetxt(inputs / f'{name}_450nm.dat',
+                   np.column_stack((theta, 1. + ssa * c, -.1 * s, .5 * c, .05 * s, 1. + c ** 2, .4 * c)),
+                   header=f'ssa {ssa}\nwavelength_um 0.45')
     vaa = np.arange(0, 181, 10)
     circular = 0. if case == 'e1' else .001  # E1 is Rayleigh only: its reference V and error are exactly zero
     reference = np.ones((1, len(judge.VZA), len(vaa), 4)) * [1., .02, .01, circular]
@@ -207,7 +236,7 @@ def ground_run(tmp_path, monkeypatch):
     return make
 
 
-@pytest.mark.parametrize('case', ['e1', 'e3'])
+@pytest.mark.parametrize('case', ['e1', 'e3', 'e4'])
 def test_ground_cell_runner_collector_and_judge_work_together(tmp_path, capsys, ground_run, case):
     """Run the daytime grid with a handful of paths per cell, collect it and judge it against a stand-in reference."""
     out = ground_run(case)
@@ -264,7 +293,7 @@ def test_cell_error_is_the_sample_error_of_the_mean(tmp_path, monkeypatch):
 
 def test_configuration_uses_the_registered_view_convention_and_inputs(tmp_path):
     inputs = write_inputs(tmp_path, 'e3')
-    args = Namespace(case='e3', sza=60, tau_sca=inputs / 'tau_rayleigh_450nm_usstd.dat',
+    args = Namespace(case='e3', sza=60, estimator='unguided', tau_sca=inputs / 'tau_rayleigh_450nm_usstd.dat',
                      tau_abs=inputs / 'tau_absorption_450nm_usstd.dat', aerosol_table=inputs / 'desert_450nm.dat')
     cfg, sphere_mean = e3.configuration(args, 34, 10)
     zenith, azimuth = np.deg2rad([34., 10.])
@@ -274,8 +303,31 @@ def test_configuration_uses_the_registered_view_convention_and_inputs(tmp_path):
     o = cfg.opt
     assert (o.albedo, o.depol, o.radius, o.wavelength_nm) == (0., .03, 6371., 450.)
     dz = np.diff(o.z)
-    assert (o.ext * dz).sum() == pytest.approx(.15 + .015 + .5, rel=1e-12)  # Rayleigh, absorption, dust of optical depth 0.5
+    assert (o.ext * dz).sum() == pytest.approx(.18 + .015 + .5, rel=1e-12)  # Rayleigh, absorption, dust of optical depth 0.5
     assert not e3.configuration(Namespace(**{**vars(args), 'case': 'e1'}), 34, 10)[0].aerosol_direct
+    args.sulfate_table = inputs / 'sulfate_450nm.dat'
+    for case, height, look in (('e4', 0., cfg.d0), ('e4_toa', 120., -cfg.d0)):
+        four = e3.configuration(Namespace(**{**vars(args), 'case': case}), 34, 10)[0]
+        o = four.opt
+        np.testing.assert_allclose((o.ext * np.diff(o.z)), [.1 + .01 + .5, .05 + .005, .02 + .05, .01], rtol=1e-12)
+        np.testing.assert_allclose((o.sca * np.diff(o.z)[:, None])[:, 1:], [[.45, 0.], [0., 0.], [0., .05], [0., 0.]], atol=1e-14)
+        np.testing.assert_allclose(four.x0, [0., 0., 6371. + height])
+        # From the top the azimuth is that of the light reaching the sensor, so the view turns with the zenith angle.
+        np.testing.assert_allclose(four.d0, look, atol=1e-12)
+
+
+def test_e4_batch_size_is_part_of_the_cell_and_fixed_for_the_archived_cases(tmp_path, monkeypatch, capsys):
+    inputs = write_inputs(tmp_path, 'e4')
+    common = ('--sza', 60, '--view', 34, 10, '--paths', 40, '--inputs', inputs, '--out', tmp_path / 'o')
+    run_e3(monkeypatch, '--case', 'e4', *common, '--batch', 15)
+    row, = e3.collect_rows(tmp_path / 'o')
+    assert row['case'] == 'e4' and row['paths'] == 40
+    cell = json.loads(next((tmp_path / 'o').rglob('*.json')).read_text())
+    assert len(cell['batch_means']) == 3 and cell['sulfate_tau'] == .05
+    for case, batch, message in (('e4', 20, 'E_CELL_MISMATCH'), ('e3', 15, 'cells use unguided batches of 20000')):
+        with pytest.raises(SystemExit):
+            run_e3(monkeypatch, '--case', case, *common, '--batch', batch)
+        assert message in capsys.readouterr().err
 
 
 def test_reuse_refuses_every_changed_setting_and_damaged_results(tmp_path):

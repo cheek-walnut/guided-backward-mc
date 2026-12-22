@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+Add the IPRT E4 comparison: desert dust below 3 km and sulfate at 20–21 km, each with its own scattering matrix. [E4 comparison](REPRODUCE.md#iprt-phase-iii-e4)
+
+- `optics.layers` takes one or two `AerosolBox` objects.
+- `e3.py` runs the cases `e4` (ground) and `e4_toa` (sensor at 120 km), and E4 cells can use a guide and another batch size. E1 and E3 cells are unchanged.
+- `e3_inputs.py --set e4` extracts the E4 inputs.
+- `judge_e3.py` compares the cells with the registered streams, path counts, batch and estimator. Other selections, such as three pooled streams of E3 at 96°, are now labelled as diagnostics and exit with status 4. It also names every component that fails an agreement check. The registered E1 and E3 verdicts are unchanged.
+
 ## 0.4.0
 
 The lane loops of the zones tracer take four shortcuts through the atmospheric shells, which matter most for atmospheres with many layers.

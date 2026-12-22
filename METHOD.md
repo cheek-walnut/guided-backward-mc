@@ -13,13 +13,14 @@ At zenith or nadir, `meridian_rotation` gives the rotation from the fallback mer
 The default Rayleigh depolarisation factor is 0.03.
 The code rotates the Stokes row into and out of the scattering plane at each event.
 The original optical trees supply only aerosol $P_{11}$ and those aerosols depolarise the scattered light.
-For E3, `optics.layers` combines Rayleigh scattering and molecular absorption with uniform extinction inside an `AerosolBox`.
+For E3 and E4, `optics.layers` combines Rayleigh scattering and molecular absorption with uniform extinction inside one `AerosolBox` (E3) or two (E4), each with its own matrix.
+Two tables must share their scattering angles.
 The solver interpolates $P_{11},P_{12},P_{22},P_{33},P_{34},P_{44}$ linearly in scattering angle and divides all six elements by the spherical mean of the interpolated $P_{11}$.
 This unit-mean normalisation matched the daytime comparisons, where using the unnormalised table for direct sunlight gave large discrepancies. [Phase matrices](gmc/phase.py) · [Optical inputs](gmc/optics.py)
 
 The IPRT file's fourth phase element enters the Mueller matrix at $(3,4)$ with its tabulated sign and at $(4,3)$ with the opposite sign.
-MC $V$ and the published SMART-G $V$ have opposite signs, so the comparison uses $-V_{\rm MC}$.
-An independent reference with a documented handedness convention is needed to settle the sign. [E3 comparison](REPRODUCE.md#iprt-phase-iii-e3)
+MC $V$ and the published SMART-G $V$ have opposite signs, so the E3 and E4 comparisons use $-V_{\rm MC}$.
+An independent reference with a documented handedness convention is needed to settle the sign. [E3 comparison](REPRODUCE.md#iprt-phase-iii-e3) · [E4 comparison](REPRODUCE.md#iprt-phase-iii-e4)
 
 ## Light received from one segment
 
@@ -80,7 +81,8 @@ The Figure 1 and Figure 3(d) guides start from the solver's own single-scatterin
 Each pass projects that field onto six real spherical harmonics through degree two.
 It then integrates the resulting source along rays.
 Figure 1 uses five passes.
-Figure 3(d) uses ten. [Field projection](gmc/guide.py) · [Pass counts](gmc/build.py) · [Published comparison](https://github.com/cheek-walnut/sosfuse2/blob/v1.10.5/docs/VALIDATION.md#backward-monte-carlo-reference-1104)
+Figure 3(d) uses ten.
+The E4 cells at solar zenith angles of 90° and beyond use three. [Field projection](gmc/guide.py) · [Pass counts](gmc/build.py) · [Published comparison](https://github.com/cheek-walnut/sosfuse2/blob/v1.10.5/docs/VALIDATION.md#backward-monte-carlo-reference-1104)
 
 Only the earlier deep-angle comparison offers an engine-moment guide read from a separate file.
 The transport code never imports sosfuse2.

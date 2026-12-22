@@ -280,6 +280,9 @@ A precision shortfall gives INCONCLUSIVE and permits another stream on the same 
 Once precision is sufficient, a failed agreement check gives FAIL.
 At E3 80° the Q precision was 0.0535% against a 0.05% limit.
 Pooling streams by path count brought it to 0.0378% and all four components passed.
+The judge compares the streams, path counts, batch and estimator of the cells with the registered run in the settings file.
+Any other selection is printed as a diagnostic and exits with status 4.
+A component that fails an agreement check is named even where a precision shortfall in another makes the verdict INCONCLUSIVE.
 The case-specific limits are in `runs/e3_settings.json`.
 
 <details>
@@ -323,7 +326,7 @@ The number in parentheses is the precision limit for that component.
 At E3 96°, additional paths refine the cell means.
 The same SMART-G reference supplies most of the comparison variance, so the extra sampling adds little precision to the comparison. [Reference uncertainty](LIMITATIONS.md#external-comparisons-and-sampling-uncertainty)
 Streams 1 and 2 add 4,000,000 paths per cell each and are not part of the registered verdict.
-With `judge_cells --case e3 --sza 96 --stream 0 1 2` all four components pass; the intensity bias statistic is +1.80 and over the 342 judged cells the median of $\pi\,\mathrm{SE}_{\rm MC}/I_{\rm ref}$ for intensity falls from 0.284% to 0.163%.
+With `judge_cells --case e3 --sza 96 --stream 0 1 2` all four components pass as a diagnostic; the intensity bias statistic is +1.80 and over the 342 judged cells the median of $\pi\,\mathrm{SE}_{\rm MC}/I_{\rm ref}$ for intensity falls from 0.284% to 0.163%.
 
 **Repeat the transport.** The twilight runs use the full grid of 361 cells, with 2,000,000 paths per cell at 93° and 4,000,000 at 96°.
 The daytime runs use 57 cells at viewing azimuths 10°, 90° and 170°, with 4,000,000 paths per cell and stream.
@@ -356,6 +359,14 @@ A ground view looks up and a view from 120 km looks down.
 All angles are those at the sensor.
 In the SMART-G files the view from 120 km at azimuth VAA points away from the ground view of the same azimuth, so VAA 180° looks towards the solar side. [View directions](bin/e3.py)
 
+**Prepare the inputs.** Beyond the E3 files, download `sulfate.cdf` and `iprt_phase3_e4.nc`. [Download links and file identities](DATA_RIGHTS.md)
+
+```sh
+python bin/e3_inputs.py --set e4 --iprt "$IPRT" --out work/e4-inputs
+```
+
+The extractor checks the digests in `runs/inputs/e4.sha256` and writes the two aerosol tables, the optical-depth profiles and the reference radiances at both sensor heights.
+
 **Registered plan.** The following rules were fixed before the runs they judge.
 
 - The verdict rests on the ground cells at 93° and 96° (full grid) and at 60° and 80° (viewing azimuths 10°, 90° and 170°), with the E3 limits and the E3 sign of $V$ unchanged. E4 passes if 93° and 96° pass and neither daytime check fails.
@@ -363,6 +374,8 @@ In the SMART-G files the view from 120 km at azimuth VAA points away from the gr
 - The 120 km sensor is a second extension. It judges the 14 viewing zenith angles up to 81°. Views from 84° to 90° pass above 84 km, where the reference holds zeros and errors of zero, and are reported separately. Each angle keeps its ground precision limits. The χ² and $|z|$ limits follow the E3 rule for the smaller number of cells: $1\pm3.08\sqrt{2/n}$ and $1.96+0.308\sqrt{342/n}$.
 - A precision shortfall gives INCONCLUSIVE and permits another stream on the same cells. A FAIL is not rerun with new random numbers, and no cell is removed after its residual is seen.
 - Cells below 90° are unguided. From 90° on they use the three-pass guide, because the sulfate layer gives the unguided estimator heavy tails in twilight. The guide changes the sampling probabilities alone. [Why the guide preserves the expectation](METHOD.md#why-the-guide-preserves-the-expectation)
+
+A daytime check also blocks a pass when any single component fails an agreement check, whatever the verdict of the others. This rule was added after the 93° and 96° verdicts, while the 60° cells were still running.
 
 Pilot runs with other random streams preceded the plan. They set the path counts, chose the estimator and confirmed the view convention at 120 km, and their residuals against SMART-G were seen for views at zenith angles 0°, 48°, 70°, 78°, 81°, 88° and 89° and azimuths 0°, 10°, 90° and 170°.
 
@@ -379,6 +392,93 @@ The registered verdict pools the streams listed here, numbered from 0.
 | 93° | guided-3pass | 361 | 3 × 1,000,000 | 2 × 1,000,000 |
 | 96° | guided-3pass | 361 | 2 × 1,000,000 | 2 × 1,000,000 |
 | 99° | guided-3pass | 361 | 2 × 1,000,000 | 2 × 1,000,000 |
+
+**Results.** These commands judge the archived cells and need the prepared inputs for the reference.
+
+```sh
+judge_e4() {
+    python bin/judge_e3.py --cells runs/e4_cells.csv --ref work/e4-inputs/smartg_ground.npz --case "$@"
+}
+judge_e4 e4 --sza 93 --stream 0 1 2
+judge_e4 e4 --sza 96 --stream 0 1
+judge_e4 e4 --sza 60 --stream 0 1 2 3
+judge_e4 e4 --sza 80 --stream 0 1 2 3 4
+judge_e4 e4 --sza 30 --stream 0 1 2 3
+judge_e4 e4_toa --sza 93 --stream 0 1
+```
+
+| Sensor | Solar zenith angle | Streams | Judged cells | Verdict | I | Q | U | V |
+|---|---:|---:|---:|---|---|---|---|---|
+| Ground | 93° | 3 | 342 | **PASS** | PASS | PASS | PASS | PASS |
+| Ground | 96° | 2 | 342 | **PASS** | PASS | PASS | PASS | PASS |
+| Ground | 60° | 4 | 54 | **PASS** | PASS | PASS | PASS | PASS |
+| Ground | 80° | 5 | 54 | **PASS** | PASS | PASS | PASS | PASS |
+| Ground | 30° | 4 | 54 | **PASS** | PASS | PASS | PASS | PASS |
+| 120 km | 93° | 2 | 266 | **PASS** | PASS | PASS | PASS | PASS |
+
+E4 at the ground passes at solar zenith angles of 60°, 80°, 93° and 96°: every component passes and no agreement check fails.
+Of the registered extensions, the ground at 30° and the 120 km sensor at 93° are complete and pass. The ground at 87°, 90° and 99° and the other angles at 120 km are not complete and are not reported.
+From 120 km at 93° the views set apart from 84° to 89° have χ² per cell of 0.5–2.3. At 90° the MC ray leaves the atmosphere at once and returns exactly zero.
+As in E3, the comparison uses $-V_{\rm MC}$.
+
+At 60° the χ² per cell of $I$, $Q$ and $U$ is 1.39–1.49, inside the limit of 1.59 but high in all three.
+Four further streams on the same cells, run as a diagnostic after the verdict and archived as streams 4 to 7, agree with the registered ones (χ² per cell 0.75–1.12 between the two sets) and alone give 1.17, 1.14 and 0.69 against SMART-G, so the MC standard errors hold and most of the excess does not repeat.
+What repeats is largest in $Q$, where the common residual has about twice the variance quoted for the reference (one chance in a hundred for this component alone); its largest values lie at the views (65°, 90°) and (48°, 170°), and these data cannot tell an underestimated reference error from a small systematic difference of a few hundredths of a percent of the intensity.
+
+<details>
+<summary>Component statistics for the judged E4 cells</summary>
+
+Relative differences and MC precision are percentages of the reference intensity.
+The number in parentheses is the precision limit for that component.
+
+| Sensor and SZA (°) | Component | Bias | χ²/cell | Median &#124;z&#124; | p95 &#124;z&#124; | Absolute difference / reference I (median · p95 · max) | Precision p95 (limit) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Ground 93 | I | −0.01 | 1.07 | 0.69 | 2.08 | 0.136 · 0.456 · 0.697 % | 0.210 % (0.3) |
+| | Q | +0.68 | 0.99 | 0.65 | 2.00 | 0.053 · 0.206 · 0.308 % | 0.074 % (0.15) |
+| | U | +0.23 | 1.05 | 0.63 | 2.01 | 0.042 · 0.168 · 0.325 % | 0.051 % (0.15) |
+| | V | +1.17 | 0.96 | 0.63 | 1.94 | 0.0028 · 0.0112 · 0.0266 % | 0.0047 % (0.01) |
+| Ground 96 | I | +0.40 | 1.08 | 0.66 | 2.05 | 0.568 · 2.009 · 4.054 % | 0.287 % (0.6) |
+| | Q | −1.31 | 1.03 | 0.71 | 1.98 | 0.288 · 0.949 · 2.086 % | 0.109 % (0.35) |
+| | U | +0.51 | 0.89 | 0.63 | 1.77 | 0.218 · 0.774 · 1.617 % | 0.078 % (0.3) |
+| | V | +0.15 | 1.02 | 0.70 | 1.89 | 0.0154 · 0.0560 · 0.1426 % | 0.0066 % (0.02) |
+| Ground 60 | I | −0.23 | 1.41 | 0.92 | 1.93 | 0.057 · 0.155 · 0.194 % | 0.101 % (0.25) |
+| | Q | −0.51 | 1.39 | 0.97 | 2.01 | 0.013 · 0.042 · 0.061 % | 0.022 % (0.05) |
+| | U | −0.97 | 1.49 | 0.81 | 2.29 | 0.009 · 0.048 · 0.066 % | 0.027 % (0.05) |
+| | V | +1.23 | 1.00 | 0.82 | 1.69 | 0.0004 · 0.0016 · 0.0020 % | 0.0009 % (0.002) |
+| Ground 80 | I | +0.12 | 1.27 | 0.82 | 2.29 | 0.057 · 0.193 · 0.230 % | 0.107 % (0.25) |
+| | Q | −1.92 | 1.05 | 0.65 | 2.11 | 0.012 · 0.050 · 0.113 % | 0.034 % (0.05) |
+| | U | +0.13 | 0.82 | 0.54 | 1.71 | 0.008 · 0.038 · 0.054 % | 0.022 % (0.05) |
+| | V | −0.41 | 0.94 | 0.71 | 1.79 | 0.0008 · 0.0023 · 0.0028 % | 0.0016 % (0.002) |
+| Ground 30 | I | −0.77 | 0.92 | 0.67 | 1.65 | 0.030 · 0.101 · 0.169 % | 0.073 % (0.25) |
+| | Q | −0.91 | 1.05 | 0.65 | 1.91 | 0.005 · 0.027 · 0.062 % | 0.022 % (0.05) |
+| | U | −0.54 | 0.78 | 0.53 | 1.78 | 0.004 · 0.024 · 0.055 % | 0.020 % (0.05) |
+| | V | −1.70 | 0.86 | 0.65 | 1.65 | 0.0002 · 0.0012 · 0.0024 % | 0.0007 % (0.002) |
+| 120 km 93 | I | −1.73 | 0.93 | 0.61 | 1.89 | 0.106 · 0.397 · 1.122 % | 0.129 % (0.3) |
+| | Q | −1.57 | 1.04 | 0.68 | 2.12 | 0.043 · 0.186 · 0.363 % | 0.059 % (0.15) |
+| | U | +1.18 | 0.93 | 0.70 | 1.88 | 0.033 · 0.150 · 0.306 % | 0.055 % (0.15) |
+| | V | +0.04 | 1.05 | 0.77 | 1.95 | 0.0018 · 0.0071 · 0.0122 % | 0.0028 % (0.01) |
+
+</details>
+
+**Repeat the transport.** The path counts, streams and batches are those of the plan.
+The first guided cell builds the guide, which takes about a CPU-minute, and later cells read it from the cache.
+A finished cell is skipped when the command is repeated.
+
+```sh
+run_e4() {  # case, solar zenith angle, grid, estimator, paths, batch, streams
+    for stream in $(seq 0 $(($7 - 1))); do
+        python bin/e3.py --inputs work/e4-inputs --out work/e4-cells --case "$1" --sza "$2" --grid "$3" \
+          --estimator "$4" --paths "$5" --batch "$6" --stream "$stream"
+    done
+}
+run_e4 e4 60 day57 unguided 2000000 2000 4
+run_e4 e4 80 day57 unguided 2000000 2000 5
+run_e4 e4 93 full guided-3pass 1000000 1000 3
+run_e4 e4 96 full guided-3pass 1000000 1000 2
+python bin/judge_e3.py --cells work/e4-cells --ref work/e4-inputs/smartg_ground.npz --case e4 --sza 96 --stream 0 1
+```
+
+The case `e4_toa` selects the sensor at 120 km. [Runner](bin/e3.py)
 
 ## Other Table 19 checks
 

@@ -102,6 +102,27 @@ def test_archived_cells_use_the_runner_columns_and_complete_grids():
             assert all(cell['mean'][3] == 0 and cell['se'][3] == 0 for cell in cells.values())
 
 
+def test_archived_e4_cells_are_the_registered_runs():
+    """Each archived E4 group must be a whole registered run on its direction grid, the four registered ones included."""
+    with (Path(__file__).resolve().parents[1] / 'runs' / 'e4_cells.csv').open(newline='') as f:
+        reader = csv.DictReader(f)
+        assert tuple(reader.fieldnames) == e3.CSV_FIELDS + e3.RUN_FIELDS
+        records = list(reader)
+    groups = Counter((r['case'], float(r['sza'])) for r in records)
+    assert groups.keys() >= {('e4', 60), ('e4', 80), ('e4', 93), ('e4', 96)}
+    runs = json.loads(judge.SETTINGS.read_text())['runs']
+    for (case, sza), count in groups.items():
+        judge.settings(case, sza)
+        streams, = runs[case][f'{sza:g}']['streams']
+        args = Namespace(case=case, sza=sza, stream=streams)
+        cells = judge.selected(records, args)
+        azimuths = (10, 90, 170) if sza in judge.DAY else range(0, 181, 10)
+        assert cells.keys() == set(product(judge.VZA, azimuths, streams))
+        extra = 4 if (case, sza) == ('e4', 60) else 0  # the diagnostic streams described in REPRODUCE.md
+        assert count == len(cells) + extra * len(judge.VZA) * len(azimuths)
+        assert judge.departures([dict(cells=list(cells.values()))], args) == []
+
+
 def judged_rows(shift=0., spread=1., outliers=0, reference=(1., .02, .01, .005)):
     """54 daytime cells whose standardized residuals are +-spread, optionally shifted, with some replaced by +-3."""
     rows = []

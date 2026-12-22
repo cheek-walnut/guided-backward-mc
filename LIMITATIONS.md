@@ -31,7 +31,9 @@ It cannot resolve the difference in the higher orders. [Quadrature](bin/direct2.
 The IPRT E3 comparison checks ground-level $I,Q,U,V$ at 450 nm for unguided transport with a desert dust matrix and molecular absorption.
 The sign of circular polarisation remains unresolved.
 The comparison reverses the MC sign to match SMART-G, so it tests the magnitude and angular pattern of $V$ under that convention. [Stokes frames and matrix signs](METHOD.md)
-Guiding with the aerosol matrix and four-component transport, other wavelengths, the 120 km sensor and E3 solar zenith angles of 30°, 87°, 90° and 99° remain untested.
+The IPRT E4 comparison adds a sulfate layer with its own matrix. Its ground cells test the three-pass guide together with aerosol matrices and four-component transport at 93° and 96°, and unguided transport at 60° and 80°.
+Other wavelengths, E3 at 120 km and E3 solar zenith angles of 30°, 87°, 90° and 99° remain untested.
+E4 at 87°, 90° and 99° at the ground, and from 120 km at every angle but 93°, was registered but not completed.
 The model omits refraction.
 These comparisons cover straight rays, spherical layers, a collimated Sun and a Lambertian surface.
 Level heights are measured from the sphere of the given radius, and the lowest level is the ground surface, which also casts the solar shadow. Every archived comparison starts at 0 km. The guide tables start at 0 km too; below that height they repeat their lowest row, which affects only the sampling efficiency.
@@ -45,6 +47,12 @@ SMART-G supplies the only external E3 reference.
 At 96° the unguided path scores have heavy tails, and the median relative standard error of the SMART-G intensity is about 0.68% across the judged cells.
 The median reference share of the intensity comparison variance is about 84% in the registered run and 94% after pooling two additional streams.
 More MC paths refine the cell estimates, but this reference cannot resolve a bias smaller than its sampling uncertainty.
+
+The E4 four-component checks passed at the ground at 60°, 80°, 93° and 96°. Of the registered extensions, the ground at 30° and the 120 km sensor at 93° passed too.
+E4 has the same single reference and the same reversed sign of $V$.
+At the ground the median reference share of the comparison variance is 75–81% per component at 93° and 97–98% at 96°.
+The 96° comparison therefore says little about the MC standard errors: it would pass even if they were zero.
+Their test there is the agreement of the two streams with each other, with χ² per cell between 0.88 and 1.04. [E4 comparison](REPRODUCE.md#iprt-phase-iii-e4)
 
 For the Figure 1 spectrum, the published MYSTIC comparison reaches 105°.
 The deep eight-state luminance results rely on agreement between guides built from the same optics. [E1 configuration](bin/e1.py) · [Guide comparisons in Tables 19 and 20](https://github.com/cheek-walnut/sosfuse2/blob/v1.10.5/docs/VALIDATION.md#backward-monte-carlo-reference-1104)

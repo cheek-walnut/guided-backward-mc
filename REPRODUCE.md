@@ -406,6 +406,7 @@ judge_e4 e4 --sza 80 --stream 0 1 2 3 4
 judge_e4 e4 --sza 30 --stream 0 1 2 3
 judge_e4 e4 --sza 99 --stream 0 1
 judge_e4 e4_toa --sza 93 --stream 0 1
+judge_e4 e4_toa --sza 96 --stream 0 1
 ```
 
 | Sensor | Solar zenith angle | Streams | Judged cells | Verdict | I | Q | U | V |
@@ -417,10 +418,11 @@ judge_e4 e4_toa --sza 93 --stream 0 1
 | Ground | 30° | 4 | 54 | **PASS** | PASS | PASS | PASS | PASS |
 | Ground | 99° | 2 | 342 | **PASS** | PASS | PASS | PASS | PASS |
 | 120 km | 93° | 2 | 266 | **PASS** | PASS | PASS | PASS | PASS |
+| 120 km | 96° | 2 | 266 | **PASS** | PASS | PASS | PASS | PASS |
 
 E4 at the ground passes at solar zenith angles of 60°, 80°, 93° and 96°: every component passes and no agreement check fails.
-Of the registered extensions, the ground at 30° and 99° and the 120 km sensor at 93° are complete and pass. The ground at 87° and 90° and the other angles at 120 km are not complete and are not reported.
-From 120 km at 93° the views set apart from 84° to 89° have χ² per cell of 0.5–2.3. At 90° the MC ray leaves the atmosphere at once and returns exactly zero.
+Of the registered extensions, the ground at 30° and 99° and the 120 km sensor at 93° and 96° are complete and pass. The ground at 87° and 90° and the other angles at 120 km are not complete and are not reported.
+From 120 km the views set apart from 84° to 89°, which carry no verdict, have χ² per cell of 0.5–2.3 at 93° and 0.5–4.7 at 96°; the largest value, and a bias of +3.7, belong to $Q$ at 86°. At 90° the MC ray leaves the atmosphere at once and returns exactly zero.
 As in E3, the comparison uses $-V_{\rm MC}$.
 
 At 60° the χ² per cell of $I$, $Q$ and $U$ is 1.39–1.49, inside the limit of 1.59 but high in all three.
@@ -463,6 +465,10 @@ The number in parentheses is the precision limit for that component.
 | | Q | −1.57 | 1.04 | 0.68 | 2.12 | 0.043 · 0.186 · 0.363 % | 0.059 % (0.15) |
 | | U | +1.18 | 0.93 | 0.70 | 1.88 | 0.033 · 0.150 · 0.306 % | 0.055 % (0.15) |
 | | V | +0.04 | 1.05 | 0.77 | 1.95 | 0.0018 · 0.0071 · 0.0122 % | 0.0028 % (0.01) |
+| 120 km 96 | I | +0.46 | 0.85 | 0.63 | 1.81 | 0.417 · 1.862 · 7.863 % | 0.224 % (0.6) |
+| | Q | −0.02 | 0.89 | 0.67 | 1.62 | 0.208 · 0.943 · 1.435 % | 0.093 % (0.35) |
+| | U | +0.79 | 0.91 | 0.63 | 1.89 | 0.138 · 0.641 · 2.032 % | 0.078 % (0.3) |
+| | V | −1.30 | 0.96 | 0.67 | 1.96 | 0.0081 · 0.0354 · 0.0616 % | 0.0044 % (0.02) |
 
 </details>
 

@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gmc import optics
 from gmc.build import PASSES
 from gmc.estimator import Config
-from gmc.guide_patch import PatchGuide
+from gmc.guide_patch import PatchGuide, shadow_axes
 from gmc.scene import patch_line_of_sight
 from gmc.surface import Ridge
 
@@ -39,6 +39,8 @@ def parser():
     p.add_argument('--size', type=int, nargs=2, default=(96, 54), metavar=('W', 'H'))
     p.add_argument('--spp', type=int, default=256, help='Paths per pixel (default: 256)')
     p.add_argument('--guide', choices=tuple(PASSES), default='guided-5pass')
+    p.add_argument('--shadow-step', type=float, default=5.,
+                   help='Height step in km between guide nodes along the shadow edge (default: 5)')
     p.add_argument('--table', type=Path, help='Guide table file: read if it exists, else baked and written')
     p.add_argument('--backend', choices=('llvm', 'cuda', 'metal'), default='llvm')
     p.add_argument('--seed', type=int, default=1)
@@ -90,7 +92,7 @@ def main():
         if a.table and a.table.exists():
             guide = load_table(a.table, opt, world, sun)
         else:
-            guide = bake(backend(a.backend), PatchGuide(opt, world, sun), a.guide)
+            guide = bake(backend(a.backend), PatchGuide(opt, world, sun, *shadow_axes(world, sun, a.shadow_step)), a.guide)
             if a.table:
                 save_table(a.table, guide)
         print(f'guide table: {guide.n_nodes} nodes, {time.perf_counter()-tick:.1f} s')

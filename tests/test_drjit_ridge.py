@@ -514,7 +514,7 @@ def test_picture_example(tmp_path, monkeypatch, capsys):
 
     def run(*extra):
         monkeypatch.setattr('sys.argv', ['ridge.py', '--tree', str(root/'examples/layers'), '--out', str(tmp_path), '--table',
-                                         str(table), '--guide', 'guided-1pass', '--size', '12', '8', '--spp', '40', *extra])
+                                         str(table), '--guide', 'guided-1pass', '--shadow-step', '40', '--size', '12', '8', '--spp', '40', *extra])
         example.main()
         return (tmp_path/'ridge.csv').read_text()
 

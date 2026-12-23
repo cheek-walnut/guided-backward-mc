@@ -8,6 +8,7 @@ from .geometry import Atmosphere
 from .guide import Guide
 from .loops import chunked, refill, symbolic, wavefront
 from .phase import Phase
+from .segment import segment_lane
 from .settings import checked_config, checked_rays
 
 # This refill width was fastest or within measurement noise on the backends tested.
@@ -23,6 +24,8 @@ class Tracer:
     (packet_cursor) and sum solar columns four shells at a time (packet_sun). For levels at least 3 cm apart the
     scores are byte-identical to the plain loops; pass False to get those. Wavefront ignores these options.
     """
+    segment_lane = segment_lane  # the lane loops trace one flight through this method
+
     def __init__(self, cfg, backend='llvm', *, skip_empty_prefix=True, stream_masses=True,
                  packet_cursor=True, packet_sun=True):
         cfg = self.cfg = checked_config(cfg, backend)

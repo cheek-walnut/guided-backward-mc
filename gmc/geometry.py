@@ -7,6 +7,20 @@ Shell j (radius rho_j) is crossed at t = -x_j and +x_j with x_j = sqrt(rho_j^2 -
 import numpy as np
 
 
+def search_rows(edges, values, compare):
+    """Count the leading edges in each sorted row that satisfy compare(edge, value)."""
+    lo = np.zeros(values.shape, dtype=np.intp)
+    width = edges.shape[1]
+    while width:
+        # The count is in [lo, lo + width]. Both halves fit in the next width.
+        step = (width + 1) // 2
+        mid = lo + (step - 1)
+        edge = np.take_along_axis(edges, mid, axis=1)
+        lo = np.where(compare(edge, values), lo + step, lo)
+        width -= step
+    return lo
+
+
 class Shells:
     def __init__(self, z, radius):
         self.radius = float(radius)
@@ -19,6 +33,18 @@ class Shells:
     def pad(self, per_layer):
         """Append a zero for the interval inside the Earth so that per_layer[self.layer] works."""
         return np.concatenate([np.asarray(per_layer, float), [0.0]])
+
+    def lit(self, pos, sun):
+        """False inside the geometric shadow cylinder of the lowest level."""
+        along = pos @ sun
+        return (along >= 0) | (np.einsum('...j,...j->...', pos, pos) - along * along > self.rho[0] * self.rho[0])
+
+    def ground_normal(self, points):
+        return points / np.linalg.norm(points, axis=1, keepdims=True)
+
+    def ground_cosine(self, points, sun):
+        """Cosine of the solar incidence on the ground at points, zero from below."""
+        return np.maximum(points @ sun, 0) / np.linalg.norm(points, axis=1)
 
     def trace(self, p, d):
         """Rays from points p (m,3) in the atmosphere or on the ground along unit directions d (m,3), to the ground or the top."""
@@ -45,6 +71,14 @@ class Ray:
     @property
     def length(self):
         return self.t_end - self.t0
+
+    @property
+    def blocked(self):
+        return self.ground
+
+    def layer_of(self, k):
+        """Atmospheric layer of the intervals k; the interval inside the Earth maps to the top layer."""
+        return np.minimum(self.shells.layer[k], self.shells.n - 1)
 
     def column(self, coef):
         """Integral of a per-layer coefficient along the whole ray."""

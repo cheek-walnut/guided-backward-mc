@@ -28,7 +28,7 @@ from gmc.sampling import collision_depth, collision_masses, validate_sampling
 
 from . import phase
 from .geometry import Shells
-from .guide import lit, strata, sun_transmittance
+from .guide import strata, sun_transmittance
 
 ORDERS = ('total', 'a1', 'a2', 'a3p', 'g12', 'g3p')  # a*: no ground reflection, by atmospheric scatterings; g*: with one
 
@@ -54,12 +54,22 @@ class Config:
     reference_rotation_deg: float = 0.0
     components: int = 3
     aerosol_direct: bool = False
+    geometry: object = None  # a surface.Saddle or surface.Ridge world; None is the sphere of opt.radius
+    alpha_g: float = None  # cosine share of the ground reflections (GPU ridge tracer only); None samples the cosine law
 
     def __post_init__(self):
         self.validate()
 
     def validate(self):
         validate_sampling(self)
+        if self.geometry is not None:
+            if not np.array_equal(self.geometry.z, self.opt.z):
+                raise ValueError('E_GEOMETRY: the world and the optics use different levels')
+            unsupported = [name for name, on in (
+                ('stokes', self.stokes), ('components=4', self.components == 4), ('mode=point', self.mode == 'point'),
+                ('aerosol_direct', self.aerosol_direct), ('shells', self.shells is not None)) if on]
+            if unsupported:
+                raise ValueError('E_GEOMETRY: not implemented for this world: ' + ', '.join(unsupported))
         if not isinstance(self.components, (int, np.integer)) or self.components not in (3, 4):
             raise ValueError('E_COMPONENTS: expected 3 or 4')
         matrix = getattr(self.opt, 'aer_matrix', None)
@@ -80,11 +90,10 @@ def event_masses(cfg, ray, edges, tau_edges, t, k, tau, x, d, off=None):
     analogue_scatter, analogue_ground = analog / norm[:, None], ground / norm
     if cfg.guide is None:
         return analog, analogue_scatter, analogue_ground
-    sh = cfg.shells
-    layer = np.minimum(sh.layer[k], sh.n - 1)
+    layer = ray.layer_of(k)
     pos = x[:, None, :] + (t - ray.t0[:, None])[..., None] * d[:, None, :]
     src, _ = cfg.guide.source(pos, np.broadcast_to(d[:, None, :], pos.shape), cfg.sun)
-    guide_mass = np.diff(edges, axis=1) * opt.sca_total[layer] * np.exp(-tau) * src
+    guide_mass = np.diff(edges, axis=1) * np.append(opt.sca_total, 0.)[layer] * np.exp(-tau) * src
     end = x + ray.length[:, None] * d
     _, mean = cfg.guide.source(end, d, cfg.sun)
     guide_ground_mass = np.where(ray.ground, t_end * opt.albedo * mean, 0.0)
@@ -173,13 +182,15 @@ def _sum_nodes(path_count, rows, values):
 def advance(cfg, paths, rng, score, stats):
     """One segment for every live path: direct scores into score, then one continuation event. Returns the survivors."""
     opt, sun = cfg.opt, cfg.sun
-    if cfg.shells is None:
+    if cfg.geometry is None and cfg.shells is None:
         # Keep the caller's settings as they are: shells stored there would outlive a change of optics.
         cfg = replace(cfg, shells=Shells(opt.z, opt.radius))
-    sh = cfg.shells
-    sca = opt.sca_total
-    frac_layer = opt.sca / np.maximum(sca, 1e-300)[:, None]
-    single_scattering_albedo = np.divide(sca, opt.ext, out=np.zeros_like(sca), where=opt.ext > 0)
+    sh = cfg.shells if cfg.geometry is None else cfg.geometry
+    # Row n is the vacuum that a ray can cross in a bounded world.
+    sca = np.append(opt.sca_total, 0.)
+    ext = np.append(opt.ext, 0.)
+    frac_layer = np.vstack((opt.sca, np.zeros(3))) / np.maximum(sca, 1e-300)[:, None]
+    single_scattering_albedo = np.divide(sca, ext, out=np.zeros_like(sca), where=ext > 0)
     idx, x, d, na, ng = paths.idx, paths.x, paths.d, paths.na, paths.ng
     # Broadcast each path's scattering geometry over its analyser rows.
     a = paths.a.swapaxes(0, 1) if cfg.stokes else paths.a[None]
@@ -193,7 +204,7 @@ def advance(cfg, paths, rng, score, stats):
     stats['segments'] += n
     ray = sh.trace(x, d)
     cum_e, c_e = ray.cumulative(opt.ext)
-    cum_s, c_s = ray.cumulative(sca)
+    cum_s, c_s = ray.cumulative(opt.sca_total)
     edges = strata(ray, cum_s, c_s, cfg.nodes)
     tau_edges, _ = ray.partial(cum_e, c_e, edges)
     tau_edges[:, -1] = cum_e[:, -1]
@@ -202,16 +213,19 @@ def advance(cfg, paths, rng, score, stats):
     end = x + ray.length[:, None] * d
     t_end = np.exp(-cum_e[:, -1])
     # ground direct score, the same in both modes
-    mu0 = np.maximum(end @ sun, 0) / np.linalg.norm(end, axis=1)
+    mu0 = sh.ground_cosine(end, sun)
     gsel = ray.ground & (mu0 > 0)
     if gsel.any():
         tg = sun_transmittance(sh, opt.ext, end, sun, gsel)
         ground = a[..., 0] * t_end * opt.albedo * mu0 * tg / np.pi
         _add(score, idx[gsel], ground.T[gsel], na[gsel], ng[gsel] + 1)
     if cfg.mode == 'segment':
-        layer = np.minimum(sh.layer[k], sh.n - 1)
+        layer = ray.layer_of(k)
         pos = x[:, None, :] + (t - ray.t0[:, None])[..., None] * d[:, None, :]
-        ts = sun_transmittance(sh, opt.ext, pos, sun, lit(pos, sun, sh.rho[0]))
+        visible = sh.lit(pos, sun)
+        if cfg.geometry is not None:
+            visible &= sca[layer] > 0
+        ts = sun_transmittance(sh, opt.ext, pos, sun, visible)
         has = ts.any(1)
         if has.any():
             r, c = np.nonzero(ts[has] > 0)
@@ -241,7 +255,7 @@ def advance(cfg, paths, rng, score, stats):
     rows = np.arange(n)
     target = collision_depth(tau_edges[rows, j], tau_edges[rows, j + 1], analog[rows, j], rng.random(n))
     tv, kv = ray.invert(cum_e, c_e, target[:, None])
-    vertex_layer = np.minimum(sh.layer[kv[:, 0]], sh.n - 1)
+    vertex_layer = ray.layer_of(kv[:, 0])
     with np.errstate(divide='ignore', invalid='ignore'):
         scatter_weight = np.where(ps[rows, j] > 0, single_scattering_albedo[vertex_layer] * analog[rows, j] / ps[rows, j], 0.0)
         ground_weight = np.where(pg > 0, t_end * opt.albedo / pg, 0.0)
@@ -250,7 +264,7 @@ def advance(cfg, paths, rng, score, stats):
     if cfg.mode == 'point':
         pv = ~to_ground
         if pv.any():
-            ts = sun_transmittance(sh, opt.ext, x_new, sun, pv & lit(x_new, sun, sh.rho[0]))
+            ts = sun_transmittance(sh, opt.ext, x_new, sun, pv & sh.lit(x_new, sun))
             incoming = np.broadcast_to(-sun, (n, 3))
             factor = scatter_weight * ts
             val = _solar_score(a, opt, frac, incoming, -d, factor)
@@ -263,11 +277,14 @@ def advance(cfg, paths, rng, score, stats):
     a_new = np.empty_like(a)
     g = to_ground
     if g.any():
-        normal = end[g] / np.linalg.norm(end[g], axis=1, keepdims=True)
+        normal = sh.ground_normal(end[g])
         d_new[g] = phase.rotate_about(normal, np.sqrt(rng.random(g.sum())), rng.random(g.sum()) * 2 * np.pi)
         a_new[:, g] = 0.0
         a_new[:, g, 0] = a[:, g, 0] * ground_weight[g]
     v = ~g
+    if cfg.geometry is not None:  # a ray through vacuum alone has no vertex
+        v &= possible
+        d_new[~possible], a_new[:, ~possible] = d[~possible], 0.
     if v.any():
         dn, q = direction(cfg, x_new[v], d[v], frac[v], rng, off=None if off is None else off[v])
         d_new[v] = dn
@@ -295,6 +312,8 @@ def run(cfg, m, rng):
     aerosol_direct records the aerosol part of the direct atmospheric score for each path.
     """
     cfg.validate()
+    if cfg.alpha_g is not None:
+        raise ValueError('E_ALPHA_G: guided ground reflections need the GPU ridge tracer')
     validate_coefficients(cfg.opt)
     shape = (m, len(ORDERS))
     score = np.zeros((*shape, cfg.components) if cfg.stokes else shape)

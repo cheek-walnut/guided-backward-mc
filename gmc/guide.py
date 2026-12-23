@@ -63,7 +63,7 @@ def lit(pos, sun, radius):
 
 
 def sun_transmittance(shells, ext, pos, sun, mask):
-    """Direct-beam transmittance at points pos (..., 3); zero where mask is False or the beam meets the ground."""
+    """Direct-beam transmittance at points pos (..., 3); zero where mask is False or the beam is blocked."""
     out = np.zeros(pos.shape[:-1])
     idx = np.nonzero(mask)
     if len(idx[0]):
@@ -74,7 +74,7 @@ def sun_transmittance(shells, ext, pos, sun, mask):
         for a in range(0, len(p), chunk):
             points = p[a:a + chunk]
             ray = shells.trace(points, np.broadcast_to(sun, points.shape))
-            out[tuple(i[a:a + chunk] for i in idx)] = np.where(ray.ground, 0.0, np.exp(-ray.column(ext)))
+            out[tuple(i[a:a + chunk] for i in idx)] = np.where(ray.blocked, 0.0, np.exp(-ray.column(ext)))
     return out
 
 
@@ -107,6 +107,12 @@ class Guide:
         ic = np.clip(np.rint((chi - CHI_NODES[0]) / (CHI_NODES[1] - CHI_NODES[0])).astype(int), 0, len(CHI_NODES) - 1)
         return ih, ic
 
+    def _frame(self, x, sun):
+        return local_frame(x, sun)
+
+    def _node(self, x, sun):
+        return self._nearest(*self._hc(x, sun))
+
     def source(self, x, d, sun):
         """Approximate multiple-scattering source (per unit scattering coefficient) seen along look direction d at x."""
         h, chi = self._hc(x, sun)
@@ -117,7 +123,7 @@ class Guide:
         u, v = (fh - i0)[..., None], (fc - j0)[..., None]
         c = ((1 - u) * (1 - v) * self.C[i0, j0] + u * (1 - v) * self.C[i0 + 1, j0] + (1 - u) * v * self.C[i0, j0 + 1]
              + u * v * self.C[i0 + 1, j0 + 1])
-        up, ex, _ = local_frame(x, sun)
+        up, ex, _ = self._frame(x, sun)
         if self.frame == 'local':
             mu, cx = np.einsum('...j,...j->...', d, up), np.einsum('...j,...j->...', d, ex)
         else:  # global sun frame: z = sun, x = radial minus its sun component
@@ -130,27 +136,27 @@ class Guide:
         return np.maximum((c * y * RAYLEIGH_FH).sum(-1), 0.0), np.maximum(c[..., 0], 0) / np.sqrt(4 * np.pi)
 
     def cell_of(self, x, d, sun):
-        up, ex, ey = local_frame(x, sun)
+        up, ex, ey = self._frame(x, sun)
         ie = np.clip(np.searchsorted(self.sin_edges, np.einsum('...j,...j->...', d, up), side='right') - 1, 0, self.ne - 1)
         az = np.arctan2(np.einsum('...j,...j->...', d, ey), np.einsum('...j,...j->...', d, ex))
         ia = np.clip(((az + np.pi) / (np.pi / N_AZ)).astype(int), 0, 2 * N_AZ - 1)
         return ie, ia
 
     def radiance(self, x, d, sun):
-        ih, ic = self._nearest(*self._hc(x, sun))
+        ih, ic = self._node(x, sun)
         ie, ia = self.cell_of(x, d, sun)
         return self.L[ih, ic, ie, self.half[ia]]
 
     def cells(self, x, sun):
         """World directions of all cell centres (m, ne, 2 N_AZ, 3) and the baked radiance in them (m, ne, 2 N_AZ)."""
-        up, ex, ey = local_frame(x, sun)
+        up, ex, ey = self._frame(x, sun)
         hor = self.az_cos[None, :, None] * ex[:, None, :] + self.az_sin[None, :, None] * ey[:, None, :]
         dirs = self.sin_c[None, :, None, None] * up[:, None, None, :] + self.cos_c[None, :, None, None] * hor[:, None, :, :]
-        ih, ic = self._nearest(*self._hc(x, sun))
+        ih, ic = self._node(x, sun)
         return dirs, self.L[ih, ic][:, :, self.half]
 
     def sample_in_cell(self, x, sun, ie, ia, rng):
-        up, ex, ey = local_frame(x, sun)
+        up, ex, ey = self._frame(x, sun)
         s = self.sin_edges[ie] + rng.random(len(ie)) * (self.sin_edges[ie + 1] - self.sin_edges[ie])
         az = -np.pi + (ia + rng.random(len(ie))) * np.pi / N_AZ
         c = np.sqrt(np.maximum(1 - s * s, 0))

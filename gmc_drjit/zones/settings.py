@@ -23,6 +23,9 @@ def checked_config(cfg, backend):
     if (cfg.mode != 'segment' or cfg.nodes < 2 or cfg.nodes % 2 or
             cfg.shells is not None and type(cfg.shells) is not Shells):
         raise ValueError('E_DRJIT_CONFIG: spherical segment scoring with even strata required')
+    if cfg.geometry is not None or cfg.alpha_g is not None:
+        raise ValueError('E_ZONES_UNSUPPORTED: zones traces the sphere without guided ground reflections; '
+                         'use gmc_drjit.ridge for a Ridge world')
     # The tracer builds its shells from opt.z and opt.radius; other boundaries would be ignored.
     if cfg.shells is not None and not (cfg.shells.radius == float(cfg.opt.radius) and np.array_equal(
             cfg.shells.rho, cfg.opt.radius + np.asarray(cfg.opt.z, float))):

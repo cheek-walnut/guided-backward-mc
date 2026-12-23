@@ -58,7 +58,7 @@ def test_archived_guide_names_and_version_are_unchanged():
 
 @pytest.mark.parametrize('kind', ['guided-1pass', 'guided-5pass', 'guided-10pass'])
 def test_each_guide_kind_projects_as_often_as_it_is_named(opt, tmp_path, monkeypatch, small_guide_grid, kind):
-    monkeypatch.setenv('SPHERICAL_MC_CACHE', str(tmp_path))
+    monkeypatch.setenv('GUIDED_MC_CACHE', str(tmp_path))
     calls = []
     project = Guide.project
     monkeypatch.setattr(Guide, 'project', lambda self: calls.append(1) or project(self))
@@ -67,7 +67,7 @@ def test_each_guide_kind_projects_as_often_as_it_is_named(opt, tmp_path, monkeyp
 
 
 def test_cached_field_with_non_finite_moments_is_rejected(opt, tmp_path, monkeypatch, small_guide_grid):
-    monkeypatch.setenv('SPHERICAL_MC_CACHE', str(tmp_path))
+    monkeypatch.setenv('GUIDED_MC_CACHE', str(tmp_path))
     field = build.build(opt, 'guided-1pass', nodes=4)
     path = build.cache_dir() / f"{build.key(opt, 'guided-1pass', 4)}.npz"
     moments = field.C.copy()

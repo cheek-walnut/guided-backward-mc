@@ -404,7 +404,7 @@ def test_e4_batch_size_is_part_of_the_cell_and_fixed_for_the_archived_cases(tmp_
 
 
 def test_e4_cells_record_their_guide_and_e3_refuses_one(tmp_path, monkeypatch, capsys, small_guide_grid):
-    monkeypatch.setenv('SPHERICAL_MC_CACHE', str(tmp_path / 'cache'))
+    monkeypatch.setenv('GUIDED_MC_CACHE', str(tmp_path / 'cache'))
     inputs = write_inputs(tmp_path, 'e4')
     for case in ('e4', 'e4_toa'):
         common = ('--case', case, '--sza', 60, '--view', 34, 10, '--paths', 40, '--inputs', inputs, '--out', tmp_path / 'o')

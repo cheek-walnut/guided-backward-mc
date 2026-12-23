@@ -63,7 +63,7 @@ def test_sweep_cell_is_fixed_size_and_reproducible(tmp_path, monkeypatch, small_
     """Check the requested path budget, deterministic replay and resume from an archived directory."""
     sw = _sweep()
 
-    monkeypatch.setenv('SPHERICAL_MC_CACHE', str(tmp_path / 'cache'))
+    monkeypatch.setenv('GUIDED_MC_CACHE', str(tmp_path / 'cache'))
     settings = SimpleNamespace(tree=TREE, albedo=ALBEDO, variant='11', z_obs=0.1, estimator=est,
                                alpha=0.3, nodes=16, batch=700, seed=7, out=tmp_path, paths={93.: 1500},
                                guide_orders=None, floor_mult=1., tag='', stream=None)
@@ -166,7 +166,7 @@ def test_sweep_reports_rejected_arguments_and_inputs_on_the_last_line(tmp_path, 
 ])
 def test_guided_sweep_rejects_sampling_settings_before_building_guides(tmp_path, monkeypatch, capsys, extra, message):
     sw = _sweep()
-    monkeypatch.setenv('SPHERICAL_MC_CACHE', str(tmp_path / 'cache'))
+    monkeypatch.setenv('GUIDED_MC_CACHE', str(tmp_path / 'cache'))
     with pytest.raises(SystemExit) as stop:
         sw.main([*_sweep_args(tmp_path / 'out'), '--estimator', 'guided-1pass', '--sza', '93', '--paths', '100', *extra])
     captured = capsys.readouterr()
@@ -177,7 +177,7 @@ def test_guided_sweep_rejects_sampling_settings_before_building_guides(tmp_path,
 def test_serial_sweep_announces_guides_and_skips_them_for_finished_cells(tmp_path, monkeypatch, capsys, small_guide_grid):
     """A guide is built and reported before the first unfinished cell of its wavelength, and not for finished cells."""
     sw = _sweep()
-    monkeypatch.setenv('SPHERICAL_MC_CACHE', str(tmp_path / 'cache'))
+    monkeypatch.setenv('GUIDED_MC_CACHE', str(tmp_path / 'cache'))
     args = [*_sweep_args(tmp_path / 'out'), '--estimator', 'guided-1pass', '--paths', '1500', '--batch', '700']
     sw.main([*args, '--sza', '93'])
     lines = capsys.readouterr().out.splitlines()
@@ -187,7 +187,7 @@ def test_serial_sweep_announces_guides_and_skips_them_for_finished_cells(tmp_pat
 
     # A finished sweep needs no guide, even when the guide cache is empty.
     sw.clear_cache()
-    monkeypatch.setenv('SPHERICAL_MC_CACHE', str(tmp_path / 'empty'))
+    monkeypatch.setenv('GUIDED_MC_CACHE', str(tmp_path / 'empty'))
     sw.main([*args, '--sza', '93'])
     lines = capsys.readouterr().out.splitlines()
     assert [line.split()[0] for line in lines] == ['cell', 'SWEEP_DONE'] and lines[0].startswith('cell 1/1 wl 00 sza 93 I ')
@@ -213,7 +213,7 @@ def test_every_script_describes_itself(script):
 def test_cache_reloads_intermediate_projection(opt, tmp_path, monkeypatch, small_guide_grid):
     """A 'p3' build passes through pass 1, so it stores the 'first' guide too, equal to a direct 'first' build."""
     from gmc import build
-    monkeypatch.setenv('SPHERICAL_MC_CACHE', str(tmp_path / 'a'))
+    monkeypatch.setenv('GUIDED_MC_CACHE', str(tmp_path / 'a'))
     build.build(opt, 'p3', nodes=8)
     first = build.cache_dir() / f"{build.key(opt, 'first', 8)}.npz"
     p3 = build.cache_dir() / f"{build.key(opt, 'p3', 8)}.npz"
@@ -284,3 +284,13 @@ def test_negative_depth_and_extinction_are_rejected(opt, tmp_path):
         optics.rayleigh(profile)
     with pytest.raises(ValueError, match='E_OPTICS'):
         dataclasses.replace(opt, ext=-opt.ext)
+
+
+def test_old_cache_variable_still_works_with_a_warning(tmp_path, monkeypatch):
+    from gmc import build
+    monkeypatch.delenv('GUIDED_MC_CACHE', raising=False)
+    monkeypatch.setenv('SPHERICAL_MC_CACHE', str(tmp_path / 'old'))
+    with pytest.warns(FutureWarning, match='GUIDED_MC_CACHE'):
+        assert build.cache_dir() == tmp_path / 'old' / 'guides'
+    monkeypatch.setenv('GUIDED_MC_CACHE', str(tmp_path / 'new'))
+    assert build.cache_dir() == tmp_path / 'new' / 'guides'

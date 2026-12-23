@@ -3,8 +3,8 @@ message: "Please cite this software when using its transport code or run summari
 title: "Backward Monte Carlo reference for twilight radiance"
 type: software
 authors:
-  - name: "spherical-backward-mc developers"
+  - name: "guided-backward-mc developers"
 version: "0.5.0"
 license: MIT
-repository-code: "https://github.com/cheek-walnut/spherical-backward-mc"
+repository-code: "https://github.com/cheek-walnut/guided-backward-mc"
 # doi: "<doi>"

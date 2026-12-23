@@ -37,7 +37,7 @@ jobs:
         shell: bash
         run: |
           source "$RUNNER_TEMP/.venv/bin/activate"
-          cd "$VIRTUAL_ENV/share/spherical-backward-mc"
+          cd "$VIRTUAL_ENV/share/guided-backward-mc"
           cp "$GITHUB_WORKSPACE/REPRODUCE.md" .  # one test compares its table with the installed settings
           python -m pytest -q
           python bin/audit.py
@@ -98,7 +98,7 @@ jobs:
         shell: bash
         run: |
           source "$RUNNER_TEMP/.venv/bin/activate"
-          cd "$VIRTUAL_ENV/share/spherical-backward-mc"
+          cd "$VIRTUAL_ENV/share/guided-backward-mc"
           python - <<'PY'
           import drjit as dr
           assert dr.has_backend(dr.JitBackend.LLVM), "LLVM backend unavailable"
@@ -109,7 +109,7 @@ jobs:
         shell: bash
         run: |
           source "$RUNNER_TEMP/.venv/bin/activate"
-          cd "$VIRTUAL_ENV/share/spherical-backward-mc"
+          cd "$VIRTUAL_ENV/share/guided-backward-mc"
           status=0
           python -m pytest -q -rs --junitxml "$RUNNER_TEMP/junit.xml" || status=$?
           python - <<'PY'

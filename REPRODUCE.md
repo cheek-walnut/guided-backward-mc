@@ -130,7 +130,7 @@ The guide labels below are command-line values and output directory names. [Swee
 | `guided-10pass` | Same construction with ten projections. |
 | `engine-moments` | Historical deep check with a separately supplied engine-moment field. |
 
-For a statistical replay, set `export SPHERICAL_MC_CACHE="$PWD/work/rebuilt-cache"` before running a guided sweep.
+For a statistical replay, set `export GUIDED_MC_CACHE="$PWD/work/rebuilt-cache"` before running a guided sweep.
 The first sweep builds the field from the optical inputs.
 Subsequent cells can reuse it.
 The `guide_key` in the spectral archive identifies the build inputs.
@@ -144,7 +144,7 @@ Set `GUIDE_FILE` to its separately supplied NPZ file.
 Use a new cache and a new transport output directory. [State settings](runs/states.csv) · [Cache naming](gmc/build.py)
 
 ```sh
-export SPHERICAL_MC_CACHE="$PWD/work/archived-cache"
+export GUIDED_MC_CACHE="$PWD/work/archived-cache"
 python - "$WORK/inputs/clear_87" "$GUIDE_FILE" <<'PY'
 import hashlib, sys
 from pathlib import Path
@@ -575,10 +575,10 @@ The run-by-run auxiliary schedule has no separate manifest in this distribution.
 
 The [performance tables](PERFORMANCE.md) come from `bin/speed.py` with the Dr.Jit extra installed.
 Each `measure` command times one case and appends its rows to a CSV file; `summarize` turns the rows into the tables.
-Set `SPHERICAL_MC_CACHE` to an empty directory first so that the guide build of each input is timed once; later cases on the same input read the cached guide. [Measurement script](bin/speed.py) · [Recorded rows](runs/speed.csv)
+Set `GUIDED_MC_CACHE` to an empty directory first so that the guide build of each input is timed once; later cases on the same input read the cached guide. [Measurement script](bin/speed.py) · [Recorded rows](runs/speed.csv)
 
 ```sh
-export SPHERICAL_MC_CACHE="$PWD/work/speed-cache"
+export GUIDED_MC_CACHE="$PWD/work/speed-cache"
 LABEL="describe the machine"
 GPU=metal  # or cuda
 T=10       # LLVM threads for the multithreaded row

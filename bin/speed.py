@@ -9,7 +9,7 @@ Backends are numpy, llvm:T (the Dr.Jit LLVM backend with T threads), cuda and me
 the script sets the BLAS thread variables to 1 before NumPy loads. Both estimators use the sweep.py sampling
 defaults (segment scoring with 16 intervals, analogue share 0.3, roulette floor 1e-3 of the guide view radiance).
 
-measure builds or reads the guide through the cache in gmc/build.py. Set SPHERICAL_MC_CACHE to an empty directory
+measure builds or reads the guide through the cache in gmc/build.py. Set GUIDED_MC_CACHE to an empty directory
 to time a fresh build. It then makes one untimed warm-up call per backend; for Dr.Jit this call includes kernel
 compilation or a kernel cache read. Each replicate runs every backend once, with its own random stream, in the
 order of one row of a Williams design: over a multiple of its row count every backend takes every position equally

@@ -2,6 +2,7 @@
 import hashlib
 import os
 import time
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +19,10 @@ VERSION = 1  # bump when the bake or projection changes what a cached file means
 
 
 def cache_dir():
-    root = os.environ.get('SPHERICAL_MC_CACHE') or Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'spherical-backward-mc'
+    root = os.environ.get('GUIDED_MC_CACHE')
+    if not root and (root := os.environ.get('SPHERICAL_MC_CACHE')):
+        warnings.warn('SPHERICAL_MC_CACHE is now GUIDED_MC_CACHE; the old name stops working in 0.7', FutureWarning, stacklevel=2)
+    root = root or Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'guided-backward-mc'
     return Path(root) / 'guides'
 
 

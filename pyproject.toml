@@ -3,7 +3,7 @@ requires = ["hatchling>=1.33"]
 build-backend = "hatchling.build"
 
 [project]
-name = "spherical-backward-mc"
+name = "guided-backward-mc"
 version = "0.5.0"
 description = "Guided backward Monte Carlo reference for twilight radiance over spherical, saddle and ridge worlds"
 readme = "README.md"
@@ -33,10 +33,10 @@ include = [
 packages = ["gmc", "historical", "gmc_drjit"]
 
 [tool.hatch.build.targets.wheel.shared-data]
-bin = "share/spherical-backward-mc/bin"
-tests = "share/spherical-backward-mc/tests"
-runs = "share/spherical-backward-mc/runs"
-examples = "share/spherical-backward-mc/examples"
+bin = "share/guided-backward-mc/bin"
+tests = "share/guided-backward-mc/tests"
+runs = "share/guided-backward-mc/runs"
+examples = "share/guided-backward-mc/examples"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -11,6 +11,12 @@ Add saddle and ridge worlds: an atmosphere of uniform layers over a curved groun
 
 Spherical scores are unchanged byte for byte with NumPy and with the zones tracer on LLVM.
 
+The project is now called guided-backward-mc; it was spherical-backward-mc. The import names `gmc` and `gmc_drjit` stay.
+
+- The installed examples, runs, tests and scripts are under `share/guided-backward-mc`.
+- `GUIDED_MC_CACHE` replaces `SPHERICAL_MC_CACHE`, which still works in this version with a warning.
+- The default guide cache is `~/.cache/guided-backward-mc`. Guides in the old folder are not read; they are built again when needed.
+
 ## 0.5.0
 
 Add the IPRT E4 comparison: desert dust below 3 km and sulfate at 20–21 km, each with its own scattering matrix. [E4 comparison](REPRODUCE.md#iprt-phase-iii-e4)

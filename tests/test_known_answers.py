@@ -158,7 +158,7 @@ def test_reproduce_example_matches_the_quoted_output(tmp_path):
 
 def test_guided_sweep_cell_is_pinned_on_the_quick_guide_grid(tmp_path, monkeypatch, small_guide_grid):
     """Three guide projections on the reduced grid: any change to the guide or its sampling laws moves these values."""
-    monkeypatch.setenv('SPHERICAL_MC_CACHE', str(tmp_path / 'cache'))
+    monkeypatch.setenv('GUIDED_MC_CACHE', str(tmp_path / 'cache'))
     record = pinned_cell(tmp_path, estimator='guided-3pass', paths={'default': 3000})((0, 99.0, 20.25, 0.5))
     np.testing.assert_allclose(record['mean'], [1.863970213222563e-06, 2.654791054015416e-07, 1.0257416494974328e-06,
                                                 5.074304596333349e-07, 2.2692415797569122e-09, 6.304975711049764e-08,
@@ -190,7 +190,7 @@ def test_diagnostics_of_the_pinned_example_cell(tmp_path):
 
 def test_guided_cell_with_every_option_changed_is_pinned(tmp_path, monkeypatch, small_guide_grid):
     """Non-default shares, strata, observer height, guide_orders, floor, stream and batch size all reach the estimator."""
-    monkeypatch.setenv('SPHERICAL_MC_CACHE', str(tmp_path / 'cache'))
+    monkeypatch.setenv('GUIDED_MC_CACHE', str(tmp_path / 'cache'))
     cell = pinned_cell(tmp_path, estimator='guided-1pass', paths={'default': 2500}, alpha=.5, nodes=8, z_obs=.2, seed=3,
                        batch=1000, guide_orders=2, floor_mult=2., stream=4)
     record = cell((0, 99.0, 20.25, 0.5))

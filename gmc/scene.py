@@ -27,3 +27,13 @@ def meridian_rotation(view_el, view_az):
     if abs(np.cos(np.deg2rad(view_el))) <= MERIDIAN_EPS:
         return view_az if view_el > 0 else -view_az
     return 0.
+
+
+def patch_line_of_sight(sza, sun_az=90., z_obs=0.1, view_el=20.25, view_az=0.5):
+    """Returns (sun, x0, d0) for an observer z_obs km above the origin of a Saddle or Ridge world. Both absolute azimuths are measured from +x towards +y."""
+    solar_el, phi, el, az = np.deg2rad([90 - sza, sun_az, view_el, sun_az + view_az])
+    sun = np.array([np.cos(solar_el) * np.cos(phi), np.cos(solar_el) * np.sin(phi), np.sin(solar_el)])
+    sun[:2][abs(sun[:2]) < 1e-15] = 0.  # at the four axis azimuths the sun lies exactly in a symmetry plane
+    sun /= np.linalg.norm(sun)
+    view = np.array([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)])
+    return sun, np.array([0., 0., z_obs]), view

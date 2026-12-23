@@ -444,7 +444,9 @@ Of the registered extensions, the ground at 30°, 87° and 99° and the 120 km s
 At 90° the MC intensity lies below SMART-G by 3.85 standard errors in the pooled bias, beyond the limit of 3.08; its χ² per cell is 1.03 and $Q$, $U$ and $V$ pass.
 The weighted mean difference is −0.034 ± 0.008 % of the intensity. All three streams have the same sign (−0.030, −0.054 and −0.041 %), and the difference is not concentrated in any viewing direction.
 The same mean is −0.006 ± 0.008 % at 87°, +0.002 ± 0.010 % at 93°, and −0.014 ± 0.008 % at 90° from 120 km.
-The cause is not known, and these data cannot assign it to either code. As the plan requires, the cells were not rerun with other random numbers.
+The registered cells were not rerun with other random numbers, as the plan requires.
+A separate diagnostic with its reading fixed beforehand traced the same views without a guide, in four streams of 2,000,000 paths per view. It agrees with the guided cells (+0.007 ± 0.010 %) and also lies below SMART-G (−0.025 ± 0.009 %), so the guide does not explain the difference.
+The cause is not known: these data cannot tell the code shared by both estimators from the reference.
 
 From 120 km the views set apart from 84° to 89°, which carry no verdict, have χ² per cell between 0.03 and 4.7 in all groups but two: $U$ at 89° for the Sun at 90° (35.5 over 19 cells) and $Q$ at 89° for the Sun at 80° (19.7 over 3 cells). At 90° the MC ray leaves the atmosphere at once and returns exactly zero.
 As in E3, the comparison uses $-V_{\rm MC}$.

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "guided-backward-mc"
-version = "0.5.0"
+version = "0.6.0"
 description = "Guided backward Monte Carlo reference for twilight radiance over spherical, saddle and ridge worlds"
 readme = "README.md"
 license = "MIT"

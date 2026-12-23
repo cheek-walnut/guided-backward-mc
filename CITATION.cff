@@ -4,7 +4,7 @@ title: "Backward Monte Carlo reference for twilight radiance"
 type: software
 authors:
   - name: "guided-backward-mc developers"
-version: "0.5.0"
+version: "0.6.0"
 license: MIT
 repository-code: "https://github.com/cheek-walnut/guided-backward-mc"
 # doi: "<doi>"

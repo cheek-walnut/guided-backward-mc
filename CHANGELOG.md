@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 Add saddle and ridge worlds: an atmosphere of uniform layers over a curved ground on a finite patch. [Worlds](README.md#saddle-and-ridge-worlds)
 

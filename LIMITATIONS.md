@@ -100,12 +100,14 @@ The two runs used the same guide at 105° and different guides at 108°. [Archiv
 
 Three checks support the results on these worlds.
 
-1. A separate quadrature of single scattering without ground reflection, for a Sun along one of the axes, matches the NumPy estimator within four standard errors, including a ray that leaves the air and enters it again. The directly lit guide field converges to the same quadrature. [Quadrature](gmc/ridge_ref.py) · [Tests](tests/test_worlds.py)
-2. The NumPy estimator and the Dr.Jit kernel agree within four standard errors in every order, with and without a guide. The two share the optical inputs, the phase tables and the design of the estimator. [Tests](tests/test_drjit_ridge.py)
+1. A separate quadrature of single scattering without ground reflection, for a Sun along one of the axes, matches the NumPy estimator within four standard errors, including a ray that leaves the air and enters it again. [Quadrature](gmc/ridge_ref.py) · [Tests](tests/test_worlds.py) The directly lit guide field converges to the same quadrature. [Bake tests](tests/test_drjit_ridge.py)
+2. For one view on a ridge, the Dr.Jit kernel with and without a guide agrees with the guided NumPy estimator within four standard errors in every order. The two share the optical inputs, the phase tables and the design of the estimator. [Tests](tests/test_drjit_ridge.py)
 3. The kernel was compared with the transport loop of another renderer of this project, which tracks collisions through a majorant and uses no guide. That renderer was given the same ground and layer coefficients through separately written code. [Values](runs/worlds_cells.csv)
 
 The third comparison covers the open patch and the ridge, the Sun 3° and 6° below the horizon, layer coefficients at 430.5 and 555.8 nm, and 240 directions per case.
-The criteria were fixed before the runs: each of eight groups of directions had to agree within 1% including 3.5 standard errors.
+The observer stands 0.1 km above the origin, the Sun is at azimuth 90° and the ground albedo is 0.3762377272.
+The directions combine 24 azimuths from 7.5° in steps of 15° with elevations of −6, −3, −1, 1, 3, 6, 10, 20, 40 and 70°.
+The criteria were fixed before the runs. The directions form eight groups: four 90° quadrants of azimuth centred on 0, 90, 180 and 270°, each split into elevations above and below the horizontal. The mean of each group had to agree within 1% including 3.5 standard errors.
 
 | World | Sun | Wavelength | χ² per direction | Largest \|z\| | Median standard error of the difference |
 |---|---|---|---|---|---|
@@ -123,7 +125,7 @@ The largest observed group difference is 0.28%.
 A deliberate change of the cap radius by 30% failed the same criteria, with a χ² per direction of 247.
 
 - The comparison solves a scalar problem: both phase functions, $\tfrac34(1+\mu^2)$ and Henyey–Greenstein with $g=0.8$, came from the aerosol tables. It does not test the Rayleigh matrix of ordinary runs on these worlds.
-- Pooled over the eight cases after the fact, the kernel lies 0.042 ± 0.010% below the other renderer. The cause is unknown.
+- Pooled over all 1,920 directions after the fact, the kernel lies below the other renderer by 0.042 ± 0.010% with inverse-variance weights, 0.037 ± 0.014% with equal weights and 0.023 ± 0.016% in the summed radiance. The cause is unknown.
 - Multiple scattering with the Sun deeper than 6° below the horizon has not been compared with independent code on these worlds.
 - The other renderer and the layer coefficients of this comparison are not distributed, so only its values can be examined here.
 

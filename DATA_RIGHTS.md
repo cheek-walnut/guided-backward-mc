@@ -1,6 +1,6 @@
 # Data sources and redistribution
 
-This repository contains six synthetic input files, six CSVs of backward Monte Carlo (MC) run records and timings, and SHA-256 manifests. The manifests identify external optical inputs and benchmark files. It points to the benchmark files and published figures. The reference spectra, production optical trees and archived guides have the acquisition status listed below. [Reproduction instructions](REPRODUCE.md)
+This repository contains six synthetic input files, seven CSVs of backward Monte Carlo (MC) run records and timings, and SHA-256 manifests. The manifests identify external optical inputs and benchmark files. It points to the benchmark files and published figures. The reference spectra, production optical trees and archived guides have the acquisition status listed below. [Reproduction instructions](REPRODUCE.md)
 
 **Redistribution** describes the identified edition. **Fetch** means the reader can obtain or generate the item locally and check its identity. **Unverified** means the sources reviewed did not establish a redistribution grant for that particular file. A citation in the last column is scientific credit unless the terms column identifies a licence condition or a publisher requirement. The MIT licence of this distribution covers its own run records, fingerprints and synthetic example. [Licence](README.md#licence-and-data)
 

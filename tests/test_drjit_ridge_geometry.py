@@ -1,4 +1,6 @@
 """FP32 ridge rays against the FP64 NumPy geometry."""
+import os
+
 import numpy as np
 import pytest
 
@@ -13,6 +15,10 @@ R, S, L = 6371., 1200., 4800.
 
 @pytest.fixture(scope='module')
 def B():
+    if not dr.has_backend(dr.JitBackend.LLVM):
+        if os.environ.get('GMC_REQUIRE_DRJIT') == '1':
+            pytest.fail('LLVM unavailable')
+        pytest.skip('LLVM unavailable')
     threads = dr.thread_count()
     dr.set_thread_count(1)
     yield dr.llvm
@@ -84,9 +90,6 @@ def test_random_full_box(B, opt):
     assert rel.max() < 1.e-3
     ground = np.asarray(ray.ground)
     distance_err = abs(np.asarray(ray.length) - reference.length)
-    print(f'광선 {size}, 양수 {len(rel)}, 기둥 상대 중앙값 {np.median(rel):.8g}, 최대 {rel.max():.8g}, '
-          f'지면 거리 최대 {distance_err[ground].max():.8g} km, 이탈 거리 최대 '
-          f'{distance_err[~reference.blocked].max():.8g} km, 지면 불일치 {np.sum(ground != reference.ground)}')
     np.testing.assert_array_equal(ground, reference.ground)
     np.testing.assert_array_equal(np.asarray(ray.blocked), reference.blocked)
     assert distance_err.max() < .005
@@ -108,7 +111,6 @@ def test_random_full_box(B, opt):
     wanted = wanted[:, :n]
     used = wanted > 0
     err = abs(measured[used] / wanted[used] - 1.)
-    print(f'광선×층 양수 {used.sum()}, 단위 기둥 상대 중앙값 {np.median(err):.8g}, 최대 {err.max():.8g}')
     assert err.max() < 1.e-3
     np.testing.assert_array_equal(measured[~used], 0.)
 

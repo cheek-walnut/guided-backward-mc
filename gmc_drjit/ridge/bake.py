@@ -9,6 +9,7 @@ import importlib
 import math
 import os
 from pathlib import Path
+from zipfile import BadZipFile
 
 import drjit as dr
 import numpy as np
@@ -64,7 +65,7 @@ class Integrator:
         self.B, self.guide = B, guide
         g, o = guide.world, guide.opt
         if not isinstance(g, HostRidge):
-            raise ValueError('E_GUIDE_GEOMETRY: expected a Ridge world')
+            raise ValueError('E_GUIDE_GEOMETRY: expected a Ridge world (an open saddle is Ridge(levels, L=1200.))')
         if o.aer_matrix is not None:
             raise ValueError('E_RIDGE_CONFIG: aerosol scattering matrices are not implemented')
         self.world = Ridge(B, o.z, a2=g.a2, b2=g.b2, seam=g.seam, Rc=g.Rc, L=g.L)
@@ -288,12 +289,11 @@ def bake(B, guide, kind='guided-5pass', *, block=64, keep=True):
     return guide
 
 
-def _identity(guide, kind):
-    """Everything the baked numbers depend on, as arrays that compare exactly."""
-    w = guide.world
-    return dict(format=np.array(FORMAT), kind=np.array(kind), optics=np.array(optics_key(guide.opt, kind)),
-                world=np.array(list(world_fields(w).values())), levels=np.asarray(w.z, float), sun=guide.sun,
-                u_nodes=guide.u_nodes, v_nodes=guide.v_nodes, h_nodes=guide.h_nodes)
+def _identity(opt, world, sun, kind):
+    """What the baked numbers depend on besides the nodes, as arrays that compare exactly."""
+    return dict(format=np.array(FORMAT), kind=np.array(kind), optics=np.array(optics_key(opt, kind)),
+                world=np.array(list(world_fields(world).values())), levels=np.asarray(world.z, float),
+                sun=np.asarray(sun, float))
 
 
 def save_table(path, guide):
@@ -304,21 +304,26 @@ def save_table(path, guide):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f'{path.stem}.{os.getpid()}.tmp.npz')
-    np.savez(tmp, L=guide.L, C=guide.C, **_identity(guide, guide.kind))
+    np.savez(tmp, L=guide.L, C=guide.C, u_nodes=guide.u_nodes, v_nodes=guide.v_nodes, h_nodes=guide.h_nodes,
+             **_identity(guide.opt, guide.world, guide.sun, guide.kind))
     tmp.replace(path)
 
 
 def load_table(path, opt, world, sun):
     """Read a table back for the same optics, world and sun; anything else is refused."""
-    with np.load(path, allow_pickle=False) as z:
-        if 'format' not in z or str(z['format']) != FORMAT or str(z['kind']) not in PASSES:
-            raise ValueError(f'E_GUIDE_FILE: {path} is not a table of this version')
-        guide = PatchGuide(opt, world, sun, z['u_nodes'], z['v_nodes'], z['h_nodes'])
-        kind = str(z['kind'])
-        differ = [k for k, v in _identity(guide, kind).items() if not np.array_equal(z[k], v)]
-        if differ:
-            raise ValueError(f'E_GUIDE_FILE: {path} was baked with another {", ".join(differ)}')
-        L, C = z['L'], z['C']
+    try:
+        with np.load(path, allow_pickle=False) as z:
+            stored = {k: z[k] for k in z.files}
+        if str(stored['format']) != FORMAT or str(stored['kind']) not in PASSES:
+            raise KeyError('format')
+        L, C, nodes = stored['L'], stored['C'], [stored[k] for k in ('u_nodes', 'v_nodes', 'h_nodes')]
+        kind = str(stored['kind'])
+        differ = [k for k, v in _identity(opt, world, sun, kind).items() if not np.array_equal(stored[k], v)]
+    except (BadZipFile, EOFError, KeyError, TypeError, AttributeError, ValueError) as error:
+        raise ValueError(f'E_GUIDE_FILE: {path} is not a readable table of this version') from error
+    if differ:
+        raise ValueError(f'E_GUIDE_FILE: {path} was baked with another {", ".join(differ)}')
+    guide = PatchGuide(opt, world, sun, *nodes)
     if L.shape != guide.L.shape or C.shape != guide.C.shape:
         raise ValueError(f'E_GUIDE_FILE: {path} has arrays of another size')
     guide.L, guide.C, guide.kind = L, C, kind

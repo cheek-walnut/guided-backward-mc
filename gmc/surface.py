@@ -121,6 +121,9 @@ class _Layers:
 class Saddle(_Layers):
     def __init__(self, z, a=SADDLE_SCALE, b=SADDLE_SCALE, L=PATCH_L):
         super().__init__(z)
+        if (self.z.ndim != 1 or len(self.z) < 2 or self.z[0] != 0 or not np.isfinite(self.z).all()
+                or not (np.diff(self.z) > 0).all()):
+            raise ValueError('E_SADDLE_LEVELS: expected increasing finite levels starting at zero')
         if not all(np.isfinite(v) and v > 0 for v in (a, b, L)):
             raise ValueError('E_SADDLE_SIZE: a, b and L must be positive and finite')
         self.a2, self.b2, self.L = a ** 2, b ** 2, L

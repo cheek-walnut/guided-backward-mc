@@ -1,4 +1,5 @@
 """Guided Monte Carlo on a ridge world in one Dr.Jit kernel, with per-path scores."""
+import copy
 from dataclasses import replace
 import math
 import operator
@@ -58,7 +59,8 @@ def ground_normal(B, world, p):
 
 def checked_config(cfg):
     """Return a private copy of the Config, or raise if the ridge kernel cannot honour it."""
-    cfg = replace(cfg)  # later changes to the caller's settings must not reach run()
+    # Later changes to the caller's objects must not reach run(). The guide is uploaded once and needs no copy.
+    cfg = replace(cfg, **{k: copy.deepcopy(getattr(cfg, k)) for k in ('opt', 'geometry', 'sun', 'x0', 'd0')})
     validate_coefficients(cfg.opt)
     if not isinstance(cfg.geometry, HostRidge):
         raise ValueError('E_RIDGE_CONFIG: expected Config.geometry to be a gmc.surface.Ridge '

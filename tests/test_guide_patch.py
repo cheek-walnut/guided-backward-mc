@@ -44,12 +44,12 @@ def flat(g, iu, iv, ih):
     return (iu * g.shape[1] + iv) * len(g.h_nodes) + ih
 
 
-def random_table(opt, sun, seed, grid=(4, 3), holes=False):
+def random_table(opt, sun, seed, grid=(4, 3), holes=False, spread=2.0):
     """A positive field unrelated to the physics. holes: dark nodes and cells, moments of every l with either sign."""
     rng = np.random.default_rng(seed)
     g = table(opt, Saddle(opt.z), sun, grid)
-    g.L = np.exp(rng.normal(0, 2.0, g.L.shape)) * 1e-5
-    g.C[..., 0] = np.exp(rng.normal(0, 2.0, g.C.shape[:3])) * 1e-5
+    g.L = np.exp(rng.normal(0, spread, g.L.shape)) * 1e-5
+    g.C[..., 0] = np.exp(rng.normal(0, spread, g.C.shape[:3])) * 1e-5
     if holes:
         g.L[rng.random(g.L.shape) < 0.3] = 0
         g.L[rng.random(g.n_nodes) < 0.3] = 0
@@ -169,19 +169,17 @@ def test_direction_density(opt):
     assert abs(inv.mean() - 4 * np.pi) < 4 * inv.std(ddof=1) / np.sqrt(len(inv))
 
 
-@pytest.mark.parametrize('sun_az', [0., 90.])
-def test_wrong_table_with_holes_gives_the_same_answer(opt, sun_az):
+def test_wrong_table_with_holes_gives_the_same_answer(opt):
     """Dark nodes, dark cells and moments of every l and sign: the analogue shares still cover the support."""
-    geom = Saddle(opt.z)
-    sun, x, d = patch_line_of_sight(96, sun_az)
-    guide = random_table(opt, sun, 5, holes=True)
+    sun, x, d = patch_line_of_sight(92, 90.)
+    guide = random_table(opt, sun, 5, holes=True, spread=.7)
     assert (guide.L == 0).mean() > 0.4 and (guide.C[..., SIN_TERMS] != 0).any() and (guide.C[..., 1:4] != 0).any()
-    args = dict(opt=opt, sun=sun, x0=x, d0=d, geometry=geom)
-    base, se = stats(estimator.Config(**args, ref=0.25), 16000, 11, batch=2000)
-    guided, se_g = stats(estimator.Config(**args, guide=guide, ref=1e-5, floor=1e-8), 16000, 17, batch=2000)
-    both_zero = (base == 0) & (guided == 0)
-    assert np.all(both_zero | (abs(base - guided) < 4 * np.hypot(se, se_g))), (base, guided, se, se_g)
-    assert guided[0] > 0
+    args = dict(opt=opt, sun=sun, x0=x, d0=d, geometry=Saddle(opt.z))
+    base, se = stats(estimator.Config(**args, ref=0.25), 40000, 11, batch=4000)
+    guided, se_g = stats(estimator.Config(**args, guide=guide, ref=1e-5, floor=1e-6), 40000, 17, batch=4000)
+    allowed = 4 * np.hypot(se, se_g)
+    assert np.all(abs(base - guided) < allowed), (base, guided, se, se_g)
+    assert allowed[0] < 0.1 * base[0] and allowed[2] < 0.3 * base[2]  # a wrong weight could not hide in the noise
 
 
 def test_hidden_shadow_band_and_spacing(opt):

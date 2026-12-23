@@ -8,7 +8,8 @@ Source moments C (N_u, N_v, N_h, 9) are the nine real spherical harmonics l <= 2
 level surface, ex = the sun projected on the tangent plane), interpolated linearly in u, v and h.
 
 A table belongs to one sun direction, one world and one node grid, and lookups check the sun they are given. It enters
-only probabilities, so a coarse or wrong table costs variance, never bias. gmc_drjit.ridge.bake fills it.
+only probabilities, so a coarse or wrong table costs variance, never bias. gmc_drjit.ridge.bake fills it for a Ridge; make
+an open saddle there as Ridge(levels, L=1200.).
 """
 import numpy as np
 
@@ -116,7 +117,10 @@ def _shadow_nodes(world, sun, dim, base, dh):
 
 
 def shadow_axes(world, sun, dh=5.):
-    """Node axes (u, v) that follow the shadow edge in height steps of dh km, for a sun azimuth of 0, 90, 180 or 270."""
+    """Node axes (u, v) that follow the shadow edge in height steps of dh km, for a sun azimuth of 0, 90, 180 or 270.
+
+    The step is kept between 1/64 and 1/2 of the height of the atmosphere.
+    """
     sun = np.asarray(sun, dtype=float)
     if not np.isfinite(dh) or dh <= 0:
         raise ValueError('E_GUIDE_GRID: expected a finite height step above zero')

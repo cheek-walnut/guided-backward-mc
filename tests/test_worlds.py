@@ -527,6 +527,17 @@ def test_single_scattering_matches_the_separate_quadrature(opt, Rc, origin, view
     assert abs(a1.mean() - want) < 4*a1.std(ddof=1)/np.sqrt(len(a1))
 
 
+def test_invalid_worlds_and_observers_are_refused():
+    for levels in ([1., 2.], [0., 2., 1.], [0., np.nan], [0.]):
+        with pytest.raises(ValueError, match='E_SADDLE_LEVELS'):
+            Saddle(levels)
+    for z_obs in (-5., np.nan):
+        with pytest.raises(ValueError, match='E_OBSERVER'):
+            patch_line_of_sight(96, z_obs=z_obs)
+    with pytest.raises(ValueError, match='E_VIEW'):
+        patch_line_of_sight(np.inf)
+
+
 def test_unsupported_settings_are_refused(opt):
     sun, x, d = patch_line_of_sight(96)
     args = dict(opt=opt, sun=sun, x0=x, d0=d, geometry=Ridge(opt.z))
@@ -555,6 +566,7 @@ def test_archived_comparison_matches_the_documentation():
         name = {'open': 'Open saddle', 'ridge': 'Ridge'}[world]
         lines.append(f"| {name} | {sun.replace('-', '−')}° | {nm} nm | {(z**2).mean():.2f} | {abs(z).max():.1f} | "
                      f"{100*np.median(np.hypot(b/a, d/c)):.2f}% |")
-    if (root/'LIMITATIONS.md').exists():
-        text = (root/'LIMITATIONS.md').read_text(encoding='utf-8')
-        assert all(line in text for line in lines), lines
+    if not (root/'LIMITATIONS.md').exists():
+        pytest.skip('the installed package carries no documentation')
+    text = (root/'LIMITATIONS.md').read_text(encoding='utf-8')
+    assert all(line in text for line in lines), lines

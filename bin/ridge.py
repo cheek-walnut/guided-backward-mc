@@ -40,8 +40,8 @@ def parser():
     p.add_argument('--spp', type=int, default=256, help='Paths per pixel (default: 256)')
     p.add_argument('--guide', choices=tuple(PASSES), default='guided-5pass')
     p.add_argument('--shadow-step', type=float, default=5.,
-                   help='Height step in km between guide nodes along the shadow edge (default: 5)')
-    p.add_argument('--table', type=Path, help='Guide table file: read if it exists, else baked and written')
+                   help='Height step in km between guide nodes along the shadow edge, at least 1/64 of the atmosphere (default: 5)')
+    p.add_argument('--table', type=Path, help='Guide table file: read if it exists, else baked with --guide and --shadow-step and written')
     p.add_argument('--backend', choices=('llvm', 'cuda', 'metal'), default='llvm')
     p.add_argument('--seed', type=int, default=1)
     p.add_argument('--out', type=Path, required=True, help='Output folder; receives ridge.csv and ridge.png')
@@ -76,26 +76,30 @@ def main():
     p = parser()
     a = p.parse_args()
     n = a.size[0]*a.size[1]
-    if min(a.size) < 1 or a.spp < 2 or n > CALL or n*a.spp > 2**32 or not 0 < a.fov < 180 or not 90 <= a.sza < 180:
+    if (min(a.size) < 1 or a.spp < 2 or n > CALL or n*a.spp > 2**32 or not 0 < a.fov < 180 or not 90 <= a.sza < 180
+            or not 0 <= a.seed < 2**64 or not np.isfinite(a.view).all() or abs(a.view[1]) > 90):
         p.error('expected a picture of at most 2,000,000 pixels, at least 2 paths per pixel, at most 2^32 paths, '
-                'a field of view below 180 degrees and a solar zenith angle from 90 to 180 degrees')
+                'a field of view below 180 degrees, a solar zenith angle from 90 to below 180 degrees, '
+                'a view elevation from -90 to 90 degrees and a seed from 0 to below 2^64')
     try:
         from gmc_drjit.ridge.bake import backend, bake, load_table, save_table
         from gmc_drjit.ridge.estimator import Tracer
     except ModuleNotFoundError as error:
         raise SystemExit(f'E_DRJIT: install the drjit extra first ({error})') from error
     try:
+        a.out.mkdir(parents=True, exist_ok=True)
         opt = optics.load(a.tree, a.wl, a.albedo)
         world = Ridge(opt.z) if a.world == 'ridge' else Ridge(opt.z, L=1200.)
         sun, eye, _ = patch_line_of_sight(a.sza, a.sun_az)
         tick = time.perf_counter()
-        if a.table and a.table.exists():
+        stored = a.table is not None and a.table.exists()
+        if stored:
             guide = load_table(a.table, opt, world, sun)
         else:
             guide = bake(backend(a.backend), PatchGuide(opt, world, sun, *shadow_axes(world, sun, a.shadow_step)), a.guide)
             if a.table:
                 save_table(a.table, guide)
-        print(f'guide table: {guide.n_nodes} nodes, {time.perf_counter()-tick:.1f} s')
+        print(f'guide table ({guide.kind}) {"read" if stored else "baked"}: {guide.n_nodes} nodes, {time.perf_counter()-tick:.1f} s')
         centre = camera(a, np.full((2, n), .5))
         ref = guide.radiance(np.broadcast_to(eye, (n, 3)), centre.T, sun)
         if not (ref > 0).any():
@@ -121,7 +125,6 @@ def main():
     mean = total/done
     se = np.sqrt(np.maximum(square/done - mean**2, 0)/(done-1))
     seconds = time.perf_counter()-tick
-    a.out.mkdir(parents=True, exist_ok=True)
     azimuth, elevation = np.degrees(np.arctan2(centre[1], centre[0])) % 360, np.degrees(np.arcsin(centre[2]))
     with (a.out/'ridge.csv').open('w', newline='') as f:
         table = csv.writer(f, lineterminator='\n')

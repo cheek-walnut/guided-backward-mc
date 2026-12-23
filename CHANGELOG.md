@@ -13,6 +13,7 @@ Spherical scores are unchanged byte for byte with NumPy and with the zones trace
 
 The project is now called guided-backward-mc; it was spherical-backward-mc. The import names `gmc` and `gmc_drjit` stay.
 
+- Uninstall `spherical-backward-mc` before installing this version: both packages own the same import folders.
 - The installed examples, runs, tests and scripts are under `share/guided-backward-mc`.
 - `GUIDED_MC_CACHE` replaces `SPHERICAL_MC_CACHE`, which still works in this version with a warning.
 - The default guide cache is `~/.cache/guided-backward-mc`. Guides in the old folder are not read; they are built again when needed.

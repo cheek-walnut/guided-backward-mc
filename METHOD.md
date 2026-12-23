@@ -153,7 +153,7 @@ By default the nodes follow the edge of the shadow in height steps of 5 km. [Tab
 `gmc_drjit.ridge.bake` fills the table on the CPU or a GPU, starting from the directly lit field and adding one order per pass. [Bake](gmc_drjit/ridge/bake.py)
 
 The kernel samples events, directions and roulette like the zones tracer, with 12 sectors of guide cells.
-Inside the chosen cell it draws a point from a slightly enlarged rectangle and redraws until the point falls in the cell after rounding, so every direction up to the immediate surroundings of the local vertical has a positive guide density.
+Inside the chosen cell it draws a point from a slightly enlarged rectangle and redraws, at most 32 times, until the point falls in the cell after rounding; a path that never succeeds stops the run with an error. In this way every direction up to the immediate surroundings of the local vertical has a positive guide density.
 With `alpha_g` set, ground reflections follow the cosine law with that share and otherwise the table, with the matching weight. [Kernel](gmc_drjit/ridge/estimator.py) · [Directions](gmc_drjit/ridge/guide.py)
 
 ## Reading the scores

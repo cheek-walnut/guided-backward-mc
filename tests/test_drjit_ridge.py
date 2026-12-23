@@ -3,6 +3,7 @@ from copy import copy
 from dataclasses import replace
 import importlib.util
 import math
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,6 +31,10 @@ B = dr.llvm
 
 @pytest.fixture(scope='module', autouse=True)
 def one_thread():
+    if not dr.has_backend(dr.JitBackend.LLVM):
+        if os.environ.get('GMC_REQUIRE_DRJIT') == '1':
+            pytest.fail('LLVM unavailable')
+        pytest.skip('LLVM unavailable')
     previous = dr.thread_count()
     dr.set_thread_count(1)
     yield
@@ -100,6 +105,21 @@ def test_reject_inputs(opt):
         setattr(cfg.guide, name, value)
         with pytest.raises(ValueError, match=code):
             Tracer(cfg)
+
+
+@pytest.mark.parametrize('change, code', [
+    (dict(loop='wavefront'), 'E_LOOP'), (dict(metrics='yes'), 'E_METRICS'), (dict(count=-1), 'E_COUNT'),
+    (dict(seed=-1), 'E_SEED'), (dict(offset=2**32), 'E_ZONES_COUNT'), (dict(count=7), 'E_RAY_SHAPE'),
+    (dict(d=np.array([[1., 0., 0.], [1., 1., 0.]])), 'E_DIRECTION'), (dict(h=np.array([.1, -.1], 'f4')), 'E_OBSERVER'),
+    (dict(ref=np.array([1., 0.], 'f4')), 'E_REF'),
+])
+def test_reject_rays(opt, change, code):
+    ray = dict(p=np.zeros((2, 3)), h=np.array([.1, .2], 'f4'), d=np.array([[1., 0., 0.], [0., 1., 0.]]),
+               ref=np.ones(2, 'f4'), seed=1)
+    ray.update(change)
+    ray.update(p=vec(ray['p']), d=vec(ray['d']))
+    with pytest.raises(ValueError, match=code):
+        Tracer(toy(opt)).run_rays(**ray)
 
 
 def test_cursor(opt):
@@ -412,6 +432,7 @@ def test_numpy_and_kernel_agree_with_the_baked_table(opt, baked):
     cpu = np.concatenate([estimator.run(cfg, 256, rng)[0] for _ in range(20)])
     for alpha_g in (None, .3):
         check_means(cpu, Tracer(replace(cfg, alpha_g=alpha_g)).run(6144, 9001)[0], f'alpha_g={alpha_g}')
+    check_means(cpu, Tracer(replace(cfg, guide_orders=1)).run(20000, 9002)[0], 'guide_orders=1')
     check_means(cpu, Tracer(replace(cfg, guide=None, ref=.25, floor=0.)).run(40000, 77)[0], 'unguided')
 
 
@@ -467,6 +488,14 @@ def test_table_file_round_trip(opt, baked, tmp_path):
                        ((opt, Ridge(opt.z, Rc=6000.), g.sun), 'world'), ((opt, Ridge(opt.z), other_sun), 'sun')):
         with pytest.raises(ValueError, match=f'E_GUIDE_FILE.*{word}'):
             load_table(path, *args)
+    whole = path.read_bytes()
+    for broken in (b'', whole[:1000], b'\x93NUMPY' + whole[6:]):
+        path.write_bytes(broken)
+        with pytest.raises(ValueError, match='E_GUIDE_FILE.*readable'):
+            load_table(path, opt, Ridge(opt.z), g.sun)
+    np.savez(path, L=g.L)
+    with pytest.raises(ValueError, match='E_GUIDE_FILE.*readable'):
+        load_table(path, opt, Ridge(opt.z), g.sun)
     with pytest.raises(ValueError, match='E_GUIDE_BAKE'):
         save_table(path, PatchGuide(opt, Ridge(opt.z), g.sun))
 
@@ -474,7 +503,11 @@ def test_table_file_round_trip(opt, baked, tmp_path):
 def test_completion_and_failure(opt, monkeypatch):
     cfg = toy(opt)
     tr = Tracer(cfg)
+    first, _ = tr.run(279, 8396)
+    cfg.opt.albedo, cfg.x0[2] = 0., 1.  # the tracer keeps its own copies
     scores, stats = tr.run(279, 8396, loop='refill:37', validate=True)
+    assert scores.tobytes() == first.tobytes()
+    cfg = toy(opt)
     assert stats['segments'] == stats['events'] >= len(scores)
     np.testing.assert_allclose(scores[:, 0], scores[:, 1:].sum(1), rtol=2e-6, atol=0.)
     tr = Tracer(replace(cfg, r_min=1., max_events=1))
@@ -524,6 +557,10 @@ def test_picture_example(tmp_path, monkeypatch, capsys):
     assert values.shape == (96, 4) and (values[:, 2] > 0).all() and (values[:, 3] > 0).all()
     sky, down = values[values[:, 1] > 2], values[values[:, 1] < -5]
     assert sky[:, 2].mean() > 3*down[:, 2].mean()
+    monkeypatch.setattr(example, 'PatchGuide', lambda opt, world, *a: seen.append(world) or PatchGuide(opt, world, *a))
+    seen = []
+    table.unlink()
+    assert run('--world', 'saddle') != first and seen[0].L == seen[0].seam == 1200.
     assert (tmp_path/'ridge.png').read_bytes().startswith(b'\x89PNG\r\n')
     capsys.readouterr()
     with pytest.raises(SystemExit) as stop:

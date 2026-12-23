@@ -30,7 +30,14 @@ def meridian_rotation(view_el, view_az):
 
 
 def patch_line_of_sight(sza, sun_az=90., z_obs=0.1, view_el=20.25, view_az=0.5):
-    """Returns (sun, x0, d0) for an observer z_obs km above the origin of a Saddle or Ridge world. Both absolute azimuths are measured from +x towards +y."""
+    """Returns (sun, x0, d0) for an observer z_obs km above the origin of a Saddle or Ridge world.
+
+    The solar azimuth is measured from +x towards +y, and view_az is relative to the Sun as in line_of_sight.
+    """
+    if not np.isfinite(z_obs) or z_obs < 0:
+        raise ValueError(f'E_OBSERVER: expected a height of at least 0 km above the ground, got z_obs={z_obs}')
+    if not np.isfinite([sza, sun_az, view_el, view_az]).all():
+        raise ValueError('E_VIEW: angles must be finite')
     solar_el, phi, el, az = np.deg2rad([90 - sza, sun_az, view_el, sun_az + view_az])
     sun = np.array([np.cos(solar_el) * np.cos(phi), np.cos(solar_el) * np.sin(phi), np.sin(solar_el)])
     sun[:2][abs(sun[:2]) < 1e-15] = 0.  # at the four axis azimuths the sun lies exactly in a symmetry plane

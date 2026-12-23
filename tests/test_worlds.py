@@ -1,5 +1,7 @@
 """Saddle and Ridge worlds: ray geometry, the NumPy estimator on them and the single-scattering reference."""
+import csv
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -535,3 +537,24 @@ def test_unsupported_settings_are_refused(opt):
         estimator.Config(**{**args, 'geometry': Ridge(opt.z*2)})
     with pytest.raises(ValueError, match='E_ALPHA_G'):
         estimator.run(estimator.Config(**args, alpha_g=0.3), 1, np.random.default_rng(1))
+
+
+def test_archived_comparison_matches_the_documentation():
+    """The table in LIMITATIONS.md follows from runs/worlds_cells.csv."""
+    root = Path(__file__).resolve().parents[1]
+    groups = {}
+    with (root/'runs/worlds_cells.csv').open(newline='') as f:
+        for row in csv.DictReader(f):
+            key = row['world'], row['sun_elevation_deg'], row['wavelength_nm']
+            groups.setdefault(key, []).append([float(row[k]) for k in ('ridge_kernel', 'ridge_kernel_se', 'comparison', 'comparison_se')])
+    assert len(groups) == 8 and {len(v) for v in groups.values()} == {240}
+    lines = []
+    for (world, sun, nm), values in groups.items():
+        a, b, c, d = np.array(values).T
+        z = (a-c)/np.hypot(b, d)
+        name = {'open': 'Open saddle', 'ridge': 'Ridge'}[world]
+        lines.append(f"| {name} | {sun.replace('-', '−')}° | {nm} nm | {(z**2).mean():.2f} | {abs(z).max():.1f} | "
+                     f"{100*np.median(np.hypot(b/a, d/c)):.2f}% |")
+    if (root/'LIMITATIONS.md').exists():
+        text = (root/'LIMITATIONS.md').read_text(encoding='utf-8')
+        assert all(line in text for line in lines), lines

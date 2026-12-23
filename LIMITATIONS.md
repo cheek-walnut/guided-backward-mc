@@ -37,7 +37,7 @@ E4 at 87° and 90° at the ground, and from 120 km at every angle but 93° and 9
 The model omits refraction.
 These comparisons cover straight rays, spherical layers, a collimated Sun and a Lambertian surface.
 Level heights are measured from the sphere of the given radius, and the lowest level is the ground surface, which also casts the solar shadow. Every archived comparison starts at 0 km. The guide tables start at 0 km too; below that height they repeat their lowest row, which affects only the sampling efficiency.
-Clouds, non-spherical geometry and anisotropic reflection are outside their scope. [Estimator and phase matrices](METHOD.md) · [Geometry](gmc/geometry.py)
+Clouds, non-spherical geometry and anisotropic reflection are outside their scope; [saddle and ridge worlds](#saddle-and-ridge-worlds) have separate checks. [Estimator and phase matrices](METHOD.md) · [Geometry](gmc/geometry.py)
 
 ## External comparisons and sampling uncertainty
 
@@ -72,7 +72,7 @@ The `Tracer` constructor raises `ValueError` with the following prefixes for uns
 | Prefix | Rejected settings |
 |---|---|
 | `E_DRJIT_CONFIG` | `mode='point'`, an odd `nodes` value or one below two, or a supplied `shells` object that is not a `Shells` built from `opt.z` and `opt.radius`. |
-| `E_ZONES_UNSUPPORTED` | `stokes=True`, `components=4`, `aerosol_direct=True`, or an aerosol scattering matrix in `opt.aer_matrix`. |
+| `E_ZONES_UNSUPPORTED` | `geometry` or `alpha_g` set, `stokes=True`, `components=4`, `aerosol_direct=True`, or an aerosol scattering matrix in `opt.aer_matrix`. |
 | `E_DRJIT_GUIDE` | A guide in a nonlocal frame, with tables of another shape than the zones grid, with a negative radiance, or with a table entry that is not finite or exceeds 1e30 in magnitude. |
 | `E_DRJIT_PROBABILITY` | A mixture probability, survival probability or reference scale outside its allowed range, or one that rounds to zero or infinity in float32, a reference scale below the smallest normal float32, or a floor that is not finite in float32. |
 | `E_DRJIT_BACKEND` | A backend other than `'llvm'`, `'cuda'` or `'metal'`, or one that Dr.Jit cannot load on this machine. |
@@ -95,6 +95,43 @@ For state A at 555.8 nm, the five-pass zones estimate on an NVIDIA GPU with CUDA
 At 105° and 108° respectively, zones differed from NumPy by −0.04% and −0.23% in total intensity and by +0.07% and −0.13% for orders three and higher.
 All four differences were within 1.12 combined standard errors, with the uncertainty dominated by the archived NumPy estimates.
 The two runs used the same guide at 105° and different guides at 108°. [Archived NumPy summaries](runs/figure1.csv)
+
+## Saddle and ridge worlds
+
+Three checks support the results on these worlds.
+
+1. A separate quadrature of single scattering without ground reflection, for a Sun along one of the axes, matches the NumPy estimator within four standard errors, including a ray that leaves the air and enters it again. The directly lit guide field converges to the same quadrature. [Quadrature](gmc/ridge_ref.py) · [Tests](tests/test_worlds.py)
+2. The NumPy estimator and the Dr.Jit kernel agree within four standard errors in every order, with and without a guide. The two share the optical inputs, the phase tables and the design of the estimator. [Tests](tests/test_drjit_ridge.py)
+3. The kernel was compared with the transport loop of another renderer of this project, which tracks collisions through a majorant and uses no guide. That renderer was given the same ground and layer coefficients through separately written code. [Values](runs/worlds_cells.csv)
+
+The third comparison covers the open patch and the ridge, the Sun 3° and 6° below the horizon, layer coefficients at 430.5 and 555.8 nm, and 240 directions per case.
+The criteria were fixed before the runs: each of eight groups of directions had to agree within 1% including 3.5 standard errors.
+
+| World | Sun | Wavelength | χ² per direction | Largest \|z\| | Median standard error of the difference |
+|---|---|---|---|---|---|
+| Open saddle | −3° | 430.5 nm | 1.02 | 3.5 | 0.63% |
+| Open saddle | −3° | 555.8 nm | 1.00 | 3.8 | 0.46% |
+| Open saddle | −6° | 430.5 nm | 0.97 | 3.4 | 0.55% |
+| Open saddle | −6° | 555.8 nm | 1.16 | 3.7 | 0.66% |
+| Ridge | −3° | 430.5 nm | 0.95 | 3.2 | 0.66% |
+| Ridge | −3° | 555.8 nm | 1.06 | 2.9 | 0.50% |
+| Ridge | −6° | 430.5 nm | 0.90 | 2.6 | 0.72% |
+| Ridge | −6° | 555.8 nm | 1.11 | 3.4 | 0.64% |
+
+All eight cases passed. One case needed a second batch of paths to reach the required precision, as the plan allowed.
+The largest observed group difference is 0.28%.
+A deliberate change of the cap radius by 30% failed the same criteria, with a χ² per direction of 247.
+
+- The comparison solves a scalar problem: both phase functions, $\tfrac34(1+\mu^2)$ and Henyey–Greenstein with $g=0.8$, came from the aerosol tables. It does not test the Rayleigh matrix of ordinary runs on these worlds.
+- Pooled over the eight cases after the fact, the kernel lies 0.042 ± 0.010% below the other renderer. The cause is unknown.
+- Multiple scattering with the Sun deeper than 6° below the horizon has not been compared with independent code on these worlds.
+- The other renderer and the layer coefficients of this comparison are not distributed, so only its values can be examined here.
+
+These worlds support intensity only, a collimated Sun, a Lambertian ground and no refraction. `Config` refuses `stokes`, `components=4`, `mode='point'` and `aerosol_direct` for them (`E_GEOMETRY`).
+The kernel takes a `Ridge`; an open saddle is a `Ridge` with `seam` at least `L`. It refuses aerosol matrices (`E_RIDGE_CONFIG`), and calls above 16 million paths on CUDA (`E_COUNT`).
+Guide tables need the Sun at or below the horizontal plane of the origin, and the default axes need it in a symmetry plane.
+The table holds one value per cell and node, which leaves rare bright paths when the Sun is far below the horizon. Increase the paths per pixel and check the errors over several seeds there.
+The edges of the patch are part of the world: a larger `L` changes the light that arrives over them.
 
 ## Replaying a result
 

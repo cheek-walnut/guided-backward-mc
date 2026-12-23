@@ -2,7 +2,7 @@
 
 The observable is the radiance in the observer's viewing direction divided by the normal-incidence solar irradiance $E_0$.
 The Sun is a collimated, unpolarised source.
-The estimator follows straight rays through concentric shells of uniform optical properties.
+The estimator follows straight rays through layers of uniform optical properties: concentric shells, unless a [saddle or ridge world](#saddle-and-ridge-worlds) is chosen.
 By default a path carries an adjoint Stokes row $a=(a_I,a_Q,a_U)$ starting at $(1,0,0)$ to measure intensity.
 With `components=4` the row also carries $a_V$ through every scattering.
 Aerosol matrices with nonzero $P_{34}$ couple $V$ back into $I$, $Q$ and $U$, so they require `components=4`.
@@ -138,6 +138,23 @@ The `'wavefront'` loop launches a kernel at each depth.
 The lane loops skip or group atmospheric shells that cannot change the result. `Tracer` keywords switch these shortcuts off without changing a score when the levels are at least 3 cm apart.
 The `validate`, `skip_zero_shells` and `metrics` options of `run` apply to the lane loops; `'wavefront'` ignores them.
 Choose a path count per call that fits device memory. [Score reproducibility](LIMITATIONS.md#drjit-zones)
+
+## Saddle and ridge worlds
+
+The ground is $z=f(x,y)$ for $|x|,|y|\le L$, and the optical properties depend on the vertical offset $h=z-f(x,y)$ alone.
+The world is therefore a curved but layered atmosphere, and it has no horizontal variation at fixed height.
+`Saddle` uses $f=x^2/a^2-y^2/b^2$ with $a^2=b^2=12742$ km and $L=1200$ km by default.
+`Ridge` keeps this surface for $|x|\le1200$ km and continues it with matching slope by parabolas of radius of curvature 6,371 km, with $L=4800$ km.
+Outside the patch there is vacuum, so light enters and leaves through its sides. A ray can leave the air, cross vacuum and enter the air again. [Geometry](gmc/surface.py)
+
+The transport equations are those of the sphere; the local vertical is the normal of the level surface.
+A guide table holds the radiance and nine real spherical harmonics through degree two on nodes in $x$, $y$ and $h$, for one direction of the Sun.
+By default the nodes follow the edge of the shadow in height steps of 5 km. [Table and lookups](gmc/guide_patch.py)
+`gmc_drjit.ridge.bake` fills the table on the CPU or a GPU, starting from the directly lit field and adding one order per pass. [Bake](gmc_drjit/ridge/bake.py)
+
+The kernel samples events, directions and roulette like the zones tracer, with 12 sectors of guide cells.
+Inside the chosen cell it draws a point from a slightly enlarged rectangle and redraws until the point falls in the cell after rounding, so every direction up to the immediate surroundings of the local vertical has a positive guide density.
+With `alpha_g` set, ground reflections follow the cosine law with that share and otherwise the table, with the matching weight. [Kernel](gmc_drjit/ridge/estimator.py) · [Directions](gmc_drjit/ridge/guide.py)
 
 ## Reading the scores
 

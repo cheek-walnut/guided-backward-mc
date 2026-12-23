@@ -1,6 +1,7 @@
 # Backward Monte Carlo reference for twilight radiance
 
-This code traces light paths backward from an observer through homogeneous spherical shells.
+This code traces light paths backward from an observer through an atmosphere of uniform layers.
+The layers are spherical shells, or they follow a saddle-shaped or ridge-shaped ground.
 It estimates sky intensity per unit incident solar irradiance, $I/E_0$, in sr⁻¹.
 It can also report the linear and circular polarisation components $Q/E_0$, $U/E_0$ and $V/E_0$.
 An approximate radiance field guides the sampling of rare paths in deep twilight.
@@ -103,6 +104,23 @@ for order, mean, se in zip(ORDERS, means, errors):
 The example prints the mean and one standard error for each column. [Reading the scores](METHOD.md#reading-the-scores)
 Its first run builds and caches the five-pass guide, about half a CPU-minute for this atmosphere; later runs read the cached guide.
 `stats` is a dictionary that includes the segment count.
+
+## Saddle and ridge worlds
+
+`gmc.surface` replaces the sphere by a curved ground $z=f(x,y)$ on a square patch, with an atmosphere that depends only on the vertical height above it.
+`Saddle` is $f=x^2/a^2-y^2/b^2$, whose principal radii of curvature at the origin are 6,371 km by default.
+`Ridge` continues it beyond $|x|=1200$ km with parabolic caps. [Geometry and sampling](METHOD.md#saddle-and-ridge-worlds) · [Checks and limits](LIMITATIONS.md#saddle-and-ridge-worlds)
+
+With the `drjit` extra, this command bakes a guide table and renders a small picture of the twilight at a solar zenith angle of 96°, in under a minute on a ten-core desktop CPU:
+
+```sh
+python bin/ridge.py --tree examples/layers --out work/ridge
+```
+
+It writes the radiance and standard error of each pixel to `ridge.csv` and a grey picture to `ridge.png`.
+`--world saddle` renders the open patch, and `--backend cuda` or `metal` uses a GPU. [Runner](bin/ridge.py)
+
+In `gmc.estimator.Config`, set `geometry` to the world and use `gmc_drjit.ridge.estimator.Tracer` for a `Ridge`, or `gmc.estimator.run` for either world.
 
 ## Licence and data
 

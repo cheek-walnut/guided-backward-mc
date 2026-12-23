@@ -1,7 +1,9 @@
 """The guided ridge kernel on LLVM: cursor, lookups, sampling laws, loops, table files and the NumPy estimator."""
 from copy import copy
 from dataclasses import replace
+import importlib.util
 import math
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -501,3 +503,29 @@ def test_layer_table_equals_binary_search(opt):
         for left in (False, True):
             a, b = (np.asarray(Ray._layer(SimpleNamespace(world=w), B.Float(h), B.Bool(left))) for w in (plain, table))
             assert np.array_equal(a, b)
+
+
+def test_picture_example(tmp_path, monkeypatch, capsys):
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location('ridge_example', root/'bin/ridge.py')
+    example = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(example)
+    table = tmp_path/'table.npz'
+
+    def run(*extra):
+        monkeypatch.setattr('sys.argv', ['ridge.py', '--tree', str(root/'examples/layers'), '--out', str(tmp_path), '--table',
+                                         str(table), '--guide', 'guided-1pass', '--size', '12', '8', '--spp', '40', *extra])
+        example.main()
+        return (tmp_path/'ridge.csv').read_text()
+
+    first = run()
+    assert table.exists() and run() == first  # the stored table gives the same picture
+    values = np.array([line.split(',')[2:] for line in first.splitlines()[1:]], float)
+    assert values.shape == (96, 4) and (values[:, 2] > 0).all() and (values[:, 3] > 0).all()
+    sky, down = values[values[:, 1] > 2], values[values[:, 1] < -5]
+    assert sky[:, 2].mean() > 3*down[:, 2].mean()
+    assert (tmp_path/'ridge.png').read_bytes().startswith(b'\x89PNG\r\n')
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as stop:
+        run('--sza', '100')
+    assert stop.value.code == 2 and 'E_GUIDE_FILE' in capsys.readouterr().err

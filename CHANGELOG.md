@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Add saddle and ridge worlds: an atmosphere of uniform layers over a curved ground on a finite patch. [Worlds](README.md#saddle-and-ridge-worlds)
+
+- `gmc.surface` has `Saddle` and `Ridge`, and `Config.geometry` selects one for the NumPy estimator.
+- `gmc_drjit.ridge` bakes a guide table for a `Ridge` and traces guided paths in one kernel. `Config.alpha_g` guides ground reflections there.
+- `gmc.ridge_ref` computes single scattering by a separate quadrature.
+- `bin/ridge.py` renders a small picture, and `runs/worlds_cells.csv` holds a comparison with another renderer. [Checks and limits](LIMITATIONS.md#saddle-and-ridge-worlds)
+
+Spherical scores are unchanged byte for byte with NumPy and with the zones tracer on LLVM.
+
 ## 0.5.0
 
 Add the IPRT E4 comparison: desert dust below 3 km and sulfate at 20–21 km, each with its own scattering matrix. [E4 comparison](REPRODUCE.md#iprt-phase-iii-e4)

@@ -33,7 +33,7 @@ The sign of circular polarisation remains unresolved.
 The comparison reverses the MC sign to match SMART-G, so it tests the magnitude and angular pattern of $V$ under that convention. [Stokes frames and matrix signs](METHOD.md)
 The IPRT E4 comparison adds a sulfate layer with its own matrix. Its ground cells test the three-pass guide together with aerosol matrices and four-component transport at 93° and 96°, and unguided transport at 60° and 80°.
 Other wavelengths, E3 at 120 km and E3 solar zenith angles of 30°, 87°, 90° and 99° remain untested.
-E4 at 87° and 90° at the ground, and from 120 km at every angle but 93° and 96°, was registered but not completed.
+E4 intensity at the ground fails its bias limit at 90°: the MC lies 0.034 ± 0.008 % below SMART-G, for a reason not yet known.
 The model omits refraction.
 These comparisons cover straight rays, spherical layers, a collimated Sun and a Lambertian surface.
 Level heights are measured from the sphere of the given radius, and the lowest level is the ground surface, which also casts the solar shadow. Every archived comparison starts at 0 km. The guide tables start at 0 km too; below that height they repeat their lowest row, which affects only the sampling efficiency.
@@ -48,8 +48,8 @@ At 96° the unguided path scores have heavy tails, and the median relative stand
 The median reference share of the intensity comparison variance is about 84% in the registered run and 94% after pooling two additional streams.
 More MC paths refine the cell estimates, but this reference cannot resolve a bias smaller than its sampling uncertainty.
 
-The E4 four-component checks passed at the ground at 60°, 80°, 93° and 96°. Of the registered extensions, the ground at 30° and 99° and the 120 km sensor at 93° and 96° passed too.
-The 120 km verdicts cover viewing zenith angles up to 81°. In the limb views set apart from 84° to 89° some groups disagree by more than the stated errors, most of all $Q$ at 86° for the Sun at 96° (χ² per cell 4.7 over 19 cells). The largest residual there, 6.8 standard errors at azimuth 10°, is a difference of 0.05% of the intensity. A reference that samples such rare paths too seldom would show this pattern, but the cause was not tested.
+The E4 four-component checks passed at the ground at 60°, 80°, 93° and 96°. Of the registered extensions, the ground at 30°, 87° and 99° and the 120 km sensor at all eight angles passed too, and the ground at 90° failed in $I$.
+The 120 km verdicts cover viewing zenith angles up to 81°. In the limb views set apart from 84° to 89° some groups disagree by more than the stated errors, most of all $U$ at 89° for the Sun at 90° (χ² per cell 35.5 over 19 cells). For the Sun at 96° the largest residual at 86°, 6.8 standard errors in $Q$ at azimuth 10°, is a difference of 0.05% of the intensity. A reference that samples such rare paths too seldom would show this pattern, but the cause was not tested.
 E4 has the same single reference and the same reversed sign of $V$.
 At the ground the median reference share of the comparison variance is 75–81% per component at 93° and 97–98% at 96°.
 The 96° comparison therefore says little about the MC standard errors: it would pass even if they were zero.

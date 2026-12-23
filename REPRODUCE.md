@@ -406,9 +406,17 @@ judge_e4 e4 --sza 96 --stream 0 1
 judge_e4 e4 --sza 60 --stream 0 1 2 3
 judge_e4 e4 --sza 80 --stream 0 1 2 3 4
 judge_e4 e4 --sza 30 --stream 0 1 2 3
+judge_e4 e4 --sza 87 --stream 0 1
+judge_e4 e4 --sza 90 --stream 0 1 2
 judge_e4 e4 --sza 99 --stream 0 1
+judge_e4 e4_toa --sza 30 --stream 0 1 2 3
+judge_e4 e4_toa --sza 60 --stream 0 1 2 3
+judge_e4 e4_toa --sza 80 --stream 0 1 2 3 4
+judge_e4 e4_toa --sza 87 --stream 0 1
+judge_e4 e4_toa --sza 90 --stream 0 1
 judge_e4 e4_toa --sza 93 --stream 0 1
 judge_e4 e4_toa --sza 96 --stream 0 1
+judge_e4 e4_toa --sza 99 --stream 0 1
 ```
 
 | Sensor | Solar zenith angle | Streams | Judged cells | Verdict | I | Q | U | V |
@@ -418,13 +426,27 @@ judge_e4 e4_toa --sza 96 --stream 0 1
 | Ground | 60° | 4 | 54 | **PASS** | PASS | PASS | PASS | PASS |
 | Ground | 80° | 5 | 54 | **PASS** | PASS | PASS | PASS | PASS |
 | Ground | 30° | 4 | 54 | **PASS** | PASS | PASS | PASS | PASS |
+| Ground | 87° | 2 | 342 | **PASS** | PASS | PASS | PASS | PASS |
+| Ground | 90° | 3 | 342 | **FAIL** | FAIL | PASS | PASS | PASS |
 | Ground | 99° | 2 | 342 | **PASS** | PASS | PASS | PASS | PASS |
 | 120 km | 93° | 2 | 266 | **PASS** | PASS | PASS | PASS | PASS |
 | 120 km | 96° | 2 | 266 | **PASS** | PASS | PASS | PASS | PASS |
+| 120 km | 60° | 4 | 42 | **PASS** | PASS | PASS | PASS | PASS |
+| 120 km | 80° | 5 | 42 | **PASS** | PASS | PASS | PASS | PASS |
+| 120 km | 30° | 4 | 42 | **PASS** | PASS | PASS | PASS | PASS |
+| 120 km | 87° | 2 | 266 | **PASS** | PASS | PASS | PASS | PASS |
+| 120 km | 90° | 2 | 266 | **PASS** | PASS | PASS | PASS | PASS |
+| 120 km | 99° | 2 | 266 | **PASS** | PASS | PASS | PASS | PASS |
 
 E4 at the ground passes at solar zenith angles of 60°, 80°, 93° and 96°: every component passes and no agreement check fails.
-Of the registered extensions, the ground at 30° and 99° and the 120 km sensor at 93° and 96° are complete and pass. The ground at 87° and 90° and the other angles at 120 km are not complete and are not reported.
-From 120 km the views set apart from 84° to 89°, which carry no verdict, have χ² per cell of 0.5–2.3 at 93° and 0.5–4.7 at 96°; the largest value, and a bias of +3.7, belong to $Q$ at 86°. At 90° the MC ray leaves the atmosphere at once and returns exactly zero.
+Of the registered extensions, the ground at 30°, 87° and 99° and the 120 km sensor at all eight angles pass. The ground at 90° fails.
+
+At 90° the MC intensity lies below SMART-G by 3.85 standard errors in the pooled bias, beyond the limit of 3.08; its χ² per cell is 1.03 and $Q$, $U$ and $V$ pass.
+The weighted mean difference is −0.034 ± 0.008 % of the intensity. All three streams have the same sign (−0.030, −0.054 and −0.041 %), and the difference is not concentrated in any viewing direction.
+The same mean is −0.006 ± 0.008 % at 87°, +0.002 ± 0.010 % at 93°, and −0.014 ± 0.008 % at 90° from 120 km.
+The cause is not known, and these data cannot assign it to either code. As the plan requires, the cells were not rerun with other random numbers.
+
+From 120 km the views set apart from 84° to 89°, which carry no verdict, have χ² per cell between 0.03 and 4.7 in all groups but two: $U$ at 89° for the Sun at 90° (35.5 over 19 cells) and $Q$ at 89° for the Sun at 80° (19.7 over 3 cells). At 90° the MC ray leaves the atmosphere at once and returns exactly zero.
 As in E3, the comparison uses $-V_{\rm MC}$.
 
 At 60° the χ² per cell of $I$, $Q$ and $U$ is 1.39–1.49, inside the limit of 1.59 but high in all three.
@@ -459,6 +481,14 @@ The number in parentheses is the precision limit for that component.
 | | Q | −0.91 | 1.05 | 0.65 | 1.91 | 0.005 · 0.027 · 0.062 % | 0.022 % (0.05) |
 | | U | −0.54 | 0.78 | 0.53 | 1.78 | 0.004 · 0.024 · 0.055 % | 0.020 % (0.05) |
 | | V | −1.70 | 0.86 | 0.65 | 1.65 | 0.0002 · 0.0012 · 0.0024 % | 0.0007 % (0.002) |
+| Ground 87 | I | −0.85 | 1.12 | 0.69 | 2.22 | 0.101 · 0.334 · 0.616 % | 0.201 % (0.3) |
+| | Q | −0.46 | 0.98 | 0.70 | 1.85 | 0.035 · 0.123 · 0.243 % | 0.080 % (0.15) |
+| | U | −1.42 | 1.12 | 0.73 | 2.10 | 0.031 · 0.103 · 0.216 % | 0.073 % (0.15) |
+| | V | +1.42 | 1.07 | 0.68 | 2.19 | 0.0016 · 0.0060 · 0.0114 % | 0.0044 % (0.01) |
+| Ground 90 | I | −3.85 | 1.03 | 0.72 | 1.90 | 0.107 · 0.321 · 0.593 % | 0.241 % (0.3) |
+| | Q | +0.32 | 1.14 | 0.69 | 2.09 | 0.037 · 0.135 · 0.255 % | 0.070 % (0.15) |
+| | U | −0.96 | 1.05 | 0.62 | 2.15 | 0.027 · 0.101 · 0.169 % | 0.051 % (0.15) |
+| | V | +1.48 | 1.02 | 0.77 | 1.92 | 0.0020 · 0.0070 · 0.0152 % | 0.0046 % (0.01) |
 | Ground 99 | I | +1.06 | 1.06 | 0.70 | 2.02 | 3.298 · 10.560 · 20.855 % | 0.431 % (0.6) |
 | | Q | +2.54 | 1.07 | 0.75 | 1.99 | 1.438 · 5.336 · 8.771 % | 0.167 % (0.35) |
 | | U | +0.34 | 1.12 | 0.70 | 1.98 | 1.166 · 4.899 · 7.616 % | 0.148 % (0.3) |
@@ -471,6 +501,30 @@ The number in parentheses is the precision limit for that component.
 | | Q | −0.02 | 0.89 | 0.67 | 1.62 | 0.208 · 0.943 · 1.435 % | 0.093 % (0.35) |
 | | U | +0.79 | 0.91 | 0.63 | 1.89 | 0.138 · 0.641 · 2.032 % | 0.078 % (0.3) |
 | | V | −1.30 | 0.96 | 0.67 | 1.96 | 0.0081 · 0.0354 · 0.0616 % | 0.0044 % (0.02) |
+| 120 km 60 | I | +1.67 | 0.79 | 0.59 | 1.56 | 0.034 · 0.117 · 0.134 % | 0.075 % (0.25) |
+| | Q | +0.46 | 0.72 | 0.61 | 1.53 | 0.014 · 0.035 · 0.065 % | 0.030 % (0.05) |
+| | U | −1.72 | 0.98 | 0.69 | 1.85 | 0.011 · 0.037 · 0.047 % | 0.023 % (0.05) |
+| | V | +0.01 | 1.45 | 0.97 | 2.08 | 0.0007 · 0.0020 · 0.0022 % | 0.0008 % (0.002) |
+| 120 km 80 | I | −0.82 | 1.11 | 0.65 | 1.98 | 0.046 · 0.191 · 0.259 % | 0.087 % (0.25) |
+| | Q | +0.95 | 1.39 | 0.68 | 2.30 | 0.016 · 0.103 · 0.155 % | 0.045 % (0.05) |
+| | U | −0.64 | 0.97 | 0.59 | 1.76 | 0.010 · 0.049 · 0.071 % | 0.030 % (0.05) |
+| | V | −0.92 | 1.02 | 0.74 | 1.75 | 0.0006 · 0.0020 · 0.0021 % | 0.0009 % (0.002) |
+| 120 km 30 | I | +1.91 | 1.08 | 0.77 | 1.86 | 0.039 · 0.102 · 0.126 % | 0.050 % (0.25) |
+| | Q | −1.71 | 1.17 | 0.77 | 1.92 | 0.012 · 0.039 · 0.070 % | 0.020 % (0.05) |
+| | U | −1.68 | 1.06 | 0.73 | 2.24 | 0.010 · 0.030 · 0.048 % | 0.018 % (0.05) |
+| | V | +0.94 | 1.37 | 0.79 | 2.25 | 0.0005 · 0.0014 · 0.0022 % | 0.0007 % (0.002) |
+| 120 km 87 | I | +0.14 | 0.87 | 0.69 | 1.86 | 0.091 · 0.268 · 0.546 % | 0.191 % (0.3) |
+| | Q | +0.35 | 0.81 | 0.55 | 1.80 | 0.026 · 0.153 · 0.231 % | 0.113 % (0.15) |
+| | U | −0.53 | 1.02 | 0.60 | 1.98 | 0.021 · 0.146 · 0.325 % | 0.108 % (0.15) |
+| | V | +0.34 | 0.93 | 0.62 | 1.92 | 0.0008 · 0.0036 · 0.0059 % | 0.0021 % (0.01) |
+| 120 km 90 | I | −1.20 | 0.99 | 0.70 | 1.82 | 0.088 · 0.267 · 0.406 % | 0.154 % (0.3) |
+| | Q | +1.20 | 0.94 | 0.64 | 1.82 | 0.029 · 0.130 · 0.221 % | 0.071 % (0.15) |
+| | U | +1.86 | 0.96 | 0.71 | 1.78 | 0.027 · 0.104 · 0.162 % | 0.068 % (0.15) |
+| | V | +0.06 | 1.10 | 0.79 | 2.08 | 0.0016 · 0.0049 · 0.0079 % | 0.0026 % (0.01) |
+| 120 km 99 | I | +0.78 | 1.07 | 0.71 | 1.98 | 2.988 · 13.216 · 54.964 % | 0.528 % (0.6) |
+| | Q | +2.83 | 1.15 | 0.75 | 1.99 | 1.425 · 6.144 · 16.962 % | 0.220 % (0.35) |
+| | U | +0.77 | 0.86 | 0.64 | 1.73 | 0.981 · 4.478 · 11.390 % | 0.176 % (0.3) |
+| | V | +0.85 | 0.88 | 0.67 | 1.71 | 0.0494 · 0.2138 · 1.1783 % | 0.0076 % (0.02) |
 
 </details>
 
@@ -488,11 +542,19 @@ run_e4() {  # case, solar zenith angle, grid, estimator, paths, batch, streams
 run_e4 e4 30 day57 unguided 2000000 2000 4
 run_e4 e4 60 day57 unguided 2000000 2000 4
 run_e4 e4 80 day57 unguided 2000000 2000 5
+run_e4 e4 87 full unguided 2000000 2000 2
+run_e4 e4 90 full guided-3pass 1000000 1000 3
 run_e4 e4 93 full guided-3pass 1000000 1000 3
 run_e4 e4 96 full guided-3pass 1000000 1000 2
 run_e4 e4 99 full guided-3pass 1000000 1000 2
+run_e4 e4_toa 30 day57 unguided 2000000 2000 4
+run_e4 e4_toa 60 day57 unguided 2000000 2000 4
+run_e4 e4_toa 80 day57 unguided 2000000 2000 5
+run_e4 e4_toa 87 full unguided 2000000 2000 2
+run_e4 e4_toa 90 full guided-3pass 1000000 1000 2
 run_e4 e4_toa 93 full guided-3pass 1000000 1000 2
 run_e4 e4_toa 96 full guided-3pass 1000000 1000 2
+run_e4 e4_toa 99 full guided-3pass 1000000 1000 2
 python bin/judge_e3.py --cells work/e4-cells --ref work/e4-inputs/smartg_ground.npz --case e4 --sza 96 --stream 0 1
 ```
 

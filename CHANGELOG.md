@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The archived E4 cells now cover every registered angle at the ground and at 120 km. All pass except the ground at 90°, where the MC intensity lies 0.034 ± 0.008 % below SMART-G and misses the bias limit; unguided transport shows the same offset. The verdict at 60°, 80°, 93° and 96° is unchanged. [E4 comparison](REPRODUCE.md#iprt-phase-iii-e4)
+
 ## 0.6.0
 
 Add saddle and ridge worlds: an atmosphere of uniform layers over a curved ground on a finite patch. [Worlds](README.md#saddle-and-ridge-worlds)

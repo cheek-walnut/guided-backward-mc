@@ -86,7 +86,7 @@ Zones uses guides built on the CPU with `gmc.build.build(opt, kind)`, including 
 `gmc.build.cache_dir()` gives the guide cache directory, and `GUIDED_MC_CACHE` sets its parent directory. [Guide builder](gmc/build.py)
 
 With LLVM, runs with the same configuration, seed and offset repeat their float32 path scores on one machine, and the lane loops give byte-identical scores for each path.
-The shell shortcuts of `Tracer` also leave the scores unchanged byte for byte when the levels are at least 3 cm apart; levels a few millimetres apart can reorder in float32 and change single paths.
+The shell shortcuts of `Tracer` also leave the scores unchanged byte for byte when the levels are at least 3 cm apart and the top is at most 200 km; closer levels, or 3 cm levels under a top of about 250 km or more, can reorder in float32, which may change single paths.
 CI checks this on Linux x86-64 and macOS arm64.
 Wavefront scores match byte for byte when Dr.Jit sums blocks in the same order; otherwise they agreed within a relative 1e-3 per path in the tests.
 CI tests LLVM only and does not test CUDA or Metal; before release the README example printed the same values on all three backends. [Loop choices](METHOD.md#drjit-path-sampling)
